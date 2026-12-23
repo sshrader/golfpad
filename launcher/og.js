@@ -1,5 +1,5 @@
 'use strict';
-// TrumpPad's icon (apple-touch-icon and favicon.ico): a star-and-stripes shield, pre-rendered into assets/.
+// Golfpad's icon (apple-touch-icon and favicon.ico), pre-rendered into assets/.
 const fs = require('fs'), path = require('path');
 const cache = new Map();
 function brandPng(size) {

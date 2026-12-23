@@ -1,5 +1,5 @@
 'use strict';
-// TrumpPad: launch a coin on Raydium LaunchLab or pump.fun. The launcher uploads the images, signs everything from their own wallet and pays the fees.
+// Golfpad: launch a coin on Raydium LaunchLab or pump.fun. The launcher uploads the images, signs everything from their own wallet and pays the fees.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +22,7 @@ const ED25519_SPKI = Buffer.from('302a300506032b6570032100', 'hex');
 const CHALLENGE_TTL = 5 * 60 * 1000;
 const HOLD_TTL = 15 * 60 * 1000; // how long a launch session lasts
 const MAX_BATCH = 1; // coins per launch session
-// Raydium's own platform config. Used until the owner makes TrumpPad's own (admin page) and sets PLATFORM_ID.
+// Raydium's own platform config. Used until the owner makes Golfpad's own (admin page) and sets PLATFORM_ID.
 const RAYDIUM_PLATFORM = { mainnet: '4Bu96XjU84XjPDSpveTVf6LYGCkfW5FK7SNkREWcEfV4', devnet: '2Jx4KTDrVSdWNazuGpcA8n3ZLTRGGBDxAWhuKe2Xcj2a' };
 const RETRY_MS = Number(process.env.LAUNCH_RETRY_MS) || 1500; // wait between looks for a fresh launch on the chain
 
@@ -44,7 +44,7 @@ const cfg = () => ({
     tokenCa: B58_RE.test((process.env.TOKEN_CA || '').trim()) ? process.env.TOKEN_CA.trim() : '',
   platformId: B58_RE.test((process.env.PLATFORM_ID || '').trim()) ? process.env.PLATFORM_ID.trim() : '',
   maxBuy: process.env.CLUSTER === 'mainnet' ? 10 : 5,
-  // pump.fun: the wallet that receives TrumpPad's share of each coin's creator fees. pump.fun launches are off without it.
+  // pump.fun: the wallet that receives Golfpad's share of each coin's creator fees. pump.fun launches are off without it.
   pump: pumpShare(),
   // The founder wallet: its mainnet launches open GMGN.
   founderWallet: B58_RE.test((process.env.FOUNDER_WALLET || '').trim()) ? process.env.FOUNDER_WALLET.trim() : '',
@@ -82,7 +82,7 @@ function verifySignature(wallet, message, sigB64) {
 
 const challenges = new Map();
 function challengeMessage(wallet, nonce, expires) {
-  return 'TrumpPad Launch\nSign to prove you own this wallet. This sends no transaction and costs nothing.\nWallet: ' + wallet + '\nNonce: ' + nonce + '\nExpires: ' + new Date(expires).toISOString();
+  return 'Golfpad Launch\nSign to prove you own this wallet. This sends no transaction and costs nothing.\nWallet: ' + wallet + '\nNonce: ' + nonce + '\nExpires: ' + new Date(expires).toISOString();
 }
 
 const hits = new Map();
@@ -166,7 +166,7 @@ function loadBook(c) {
 function saveBook(c, d) { const f = bookFile(c); fs.writeFileSync(f + '.tmp', JSON.stringify(d)); fs.renameSync(f + '.tmp', f); }
 const holdFor = (d, token) => { for (const k of Object.keys(d.holds)) if (d.holds[k].token === token) return { slot: k, hold: d.holds[k] }; return null; };
 const nextId = (d) => String(Object.keys(d.launched).reduce((m, k) => Math.max(m, Number(k) || 0), 0) + 1);
-const FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="31" fill="#d7263d"/><circle cx="32" cy="32" r="27.5" fill="#fff"/><circle cx="32" cy="32" r="25.3" fill="#d7263d"/><circle cx="32" cy="32" r="22.4" fill="#fff"/><circle cx="32" cy="32" r="20.8" fill="#f5c542"/><circle cx="32" cy="32" r="19.8" fill="#0a1f4d"/><polygon fill="#fff" points="16.2,27.3 16.7,28.6 18.1,28.6 16.9,29.4 17.4,30.8 16.2,30.0 15.1,30.8 15.5,29.4 14.4,28.6 15.8,28.6"/><polygon fill="#fff" points="18.1,22.1 18.6,23.4 20.0,23.4 18.8,24.2 19.3,25.5 18.1,24.7 17.0,25.5 17.4,24.2 16.3,23.4 17.7,23.4"/><polygon fill="#fff" points="21.7,17.8 22.1,19.2 23.5,19.2 22.4,20.0 22.8,21.3 21.7,20.5 20.6,21.3 21.0,20.0 19.9,19.2 21.3,19.2"/><polygon fill="#fff" points="26.5,15.1 27.0,16.4 28.3,16.4 27.2,17.2 27.6,18.5 26.5,17.7 25.4,18.5 25.8,17.2 24.7,16.4 26.1,16.4"/><polygon fill="#fff" points="32.0,14.1 32.4,15.4 33.8,15.4 32.7,16.2 33.1,17.5 32.0,16.7 30.9,17.5 31.3,16.2 30.2,15.4 31.6,15.4"/><polygon fill="#fff" points="37.5,15.1 37.9,16.4 39.3,16.4 38.2,17.2 38.6,18.5 37.5,17.7 36.4,18.5 36.8,17.2 35.7,16.4 37.0,16.4"/><polygon fill="#fff" points="42.3,17.8 42.7,19.2 44.1,19.2 43.0,20.0 43.4,21.3 42.3,20.5 41.2,21.3 41.6,20.0 40.5,19.2 41.9,19.2"/><polygon fill="#fff" points="45.9,22.1 46.3,23.4 47.7,23.4 46.6,24.2 47.0,25.5 45.9,24.7 44.7,25.5 45.2,24.2 44.0,23.4 45.4,23.4"/><polygon fill="#fff" points="47.8,27.3 48.2,28.6 49.6,28.6 48.5,29.4 48.9,30.8 47.8,30.0 46.6,30.8 47.1,29.4 45.9,28.6 47.3,28.6"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,\'DejaVu Serif\',serif" font-weight="700" font-size="30" fill="#f5c542">T</text></svg>';
+const FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="GolfPad logo: a golf ball and flag on a green"><circle cx="200" cy="200" r="172" fill="#8fc6ee"/><path d="M39 260 Q200 186 361 260 A172 172 0 0 1 39 260 Z" fill="#52aa42"/><ellipse cx="226" cy="272" rx="94" ry="24" fill="#70cd5c"/><ellipse cx="244" cy="272" rx="17" ry="6" fill="#08100a"/><rect x="240" y="84" width="9" height="188" rx="4" fill="#ffffff"/><path d="M249 88 L330 116 L249 146 Z" fill="#e8531f"/><circle cx="142" cy="262" r="50" fill="#ffffff"/><g fill="#d5dde3"><circle cx="128" cy="245" r="5"/><circle cx="149" cy="241" r="5"/><circle cx="167" cy="256" r="5"/><circle cx="139" cy="262" r="5"/><circle cx="157" cy="276" r="5"/><circle cx="121" cy="267" r="5"/><circle cx="134" cy="283" r="5"/></g><circle cx="200" cy="200" r="172" fill="none" stroke="#ffd93d" stroke-width="10"/></svg>';
 const shortAddr = (a) => a.slice(0, 4) + '…' + a.slice(-4);
 
 // BTC / SOL spot prices for the header ticker (cached 30s, tries several free sources)
@@ -401,7 +401,7 @@ async function verifySplit(c, sig, mint, wallet, share) {
     .map((ix) => { try { return chain.b58decode(ix.data); } catch (e) { return Buffer.alloc(0); } });
   return t.signers[0] === wallet && hasShare({ wallet, feeData }, share);
 }
-// True when a transaction set exactly this fee split: the launcher keeps the rest, TrumpPad gets its share.
+// True when a transaction set exactly this fee split: the launcher keeps the rest, Golfpad gets its share.
 function hasShare(vr, share) {
   const one = (address, bps) => { const b = Buffer.alloc(34); chain.b58decode(address).copy(b); b.writeUInt16LE(bps, 32); return b; };
   const want = Buffer.concat([PUMP_SPLIT, Buffer.from([2, 0, 0, 0]), one(vr.wallet, 10000 - share.bps), one(share.wallet, share.bps)]);
@@ -424,13 +424,13 @@ async function launched(req, res) {
   if (vr.wallet !== a.hold.wallet) return send(res, 422, { error: 'That transaction is not a launch by your wallet.' });
   let shareBps = 0;
   if (vr.venue === 'launchlab') {
-    if (!vr.keys.includes(platformFor(a.c))) return send(res, 422, { error: 'That coin was not launched on the TrumpPad platform.' });
+    if (!vr.keys.includes(platformFor(a.c))) return send(res, 422, { error: 'That coin was not launched on the Golfpad platform.' });
   } else {
     if (!a.c.pump) return send(res, 422, { error: 'pump.fun launches are not set up on this site.' });
     if (a.c.pump.wallet !== vr.wallet) {
       const splitSig = text(b.splitSignature, 120);
       const ok = hasShare(vr, a.c.pump) || (/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(splitSig) && await verifySplit(a.c, splitSig, mint, vr.wallet, a.c.pump));
-      if (!ok) return send(res, 422, { error: 'That launch did not include the TrumpPad creator fee share.' });
+      if (!ok) return send(res, 422, { error: 'That launch did not include the Golfpad creator fee share.' });
       shareBps = a.c.pump.bps;
     }
   }
@@ -447,7 +447,7 @@ async function launched(req, res) {
 }
 
 
-// ---- A coin's page: what TrumpPad knows (dev, image, links) plus the chain's public numbers, cached briefly ----
+// ---- A coin's page: what Golfpad knows (dev, image, links) plus the chain's public numbers, cached briefly ----
 const coinCache = new Map();
 function findLaunched(c, mint) {
   const d = loadBook(c);
@@ -458,7 +458,7 @@ async function coinInfo(res, mint) {
   const c = cfg();
   if (!B58_RE.test(mint)) return send(res, 404, { error: 'No such coin.' });
   const f = findLaunched(c, mint);
-  if (!f) return send(res, 404, { error: 'That coin was not launched from TrumpPad.' });
+  if (!f) return send(res, 404, { error: 'That coin was not launched from Golfpad.' });
   const key = c.cluster + ':' + mint, hit = coinCache.get(key);
   let onchain;
   if (hit && Date.now() - hit.at < 45000) onchain = hit.data;
@@ -651,5 +651,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (require.main === module) server.listen(PORT, '0.0.0.0', () => console.log('TrumpPad listening on ' + PORT + ', data in ' + DATA_DIR));
+if (require.main === module) server.listen(PORT, '0.0.0.0', () => console.log('Golfpad listening on ' + PORT + ', data in ' + DATA_DIR));
 module.exports = server;

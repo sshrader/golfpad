@@ -1,4 +1,4 @@
-# golfpad
+# Golfpad
 
 A 3D golf game with random courses and three computer rivals, public at `/`, plus a private Solana coin launcher at `/admin` (copied from `trumppad`).
 

@@ -24,8 +24,8 @@
   var NAMES={launchlab:'Raydium LaunchLab',pump:'pump.fun'};
   function share(){return st&&st.pump?(st.pump.bps/100)+'%':''}
   function feeText(v){
-    if(v==='pump')return st&&st.pump?'TrumpPad takes '+share()+' of each coin\u2019s creator fees and you keep the rest. The split is set inside the launch you approve. Nothing extra comes out of your first buy.':'';
-    return 'Trading fees follow the TrumpPad platform settings on Raydium. Your creator fees collect in one vault for your wallet.';
+    if(v==='pump')return st&&st.pump?'Golfpad takes '+share()+' of each coin\u2019s creator fees and you keep the rest. The split is set inside the launch you approve. Nothing extra comes out of your first buy.':'';
+    return 'Trading fees follow the Golfpad platform settings on Raydium. Your creator fees collect in one vault for your wallet.';
   }
   function drawVenue(){
     var off=!!st&&!st.pump;if(off&&venue==='pump')venue='launchlab';

@@ -12,7 +12,7 @@ const server = require('../server');
   const locked = ['/api/state', '/app.js', '/launch.js', '/style.css', '/coin.html', '/admin.html', '/api/rpc/devnet', '/api/admin/state'];
   for (const p of locked) assert.strictEqual((await get(p)).status, 404, p);
   for (const p of ['/api/challenge', '/api/reserve', '/api/metadata', '/api/ai/ideas', '/api/admin/state']) assert.strictEqual((await get(p, { method: 'POST' })).status, 404, p);
-  assert.match(await (await get('/')).text(), /Random Links/);
+  assert.match(await (await get('/')).text(), /<title>Golfpad<\/title>/);
   assert.strictEqual((await get('/apple-touch-icon.png')).headers.get('content-type'), 'image/png');
   for (const p of ['/admin', '/admin/manage']) assert.match(await (await get(p)).text(), /Admin token/);
   assert.strictEqual((await get('/api/state', { headers: { cookie: 'gp_admin=9999999999999.' + '0'.repeat(64) } })).status, 404, 'forged cookie');
