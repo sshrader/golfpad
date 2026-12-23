@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="/favicon.svg?v=sp2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>TrumpPad: Make Launches Great Again</title>
+<meta name="description" content="Launch your coin on Raydium LaunchLab or pump.fun, from your own wallet.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TrumpPad">
+<meta property="og:title" content="TrumpPad: launch your coin">
+<meta property="og:description" content="Launch your coin on Raydium LaunchLab or pump.fun, from your own wallet.">
+<meta property="og:url" content="/">
+<meta property="og:image" content="/share-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TrumpPad: launch your coin">
+<meta name="twitter:description" content="Launch your coin on Raydium LaunchLab or pump.fun, from your own wallet.">
+<meta name="twitter:image" content="/share-card.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Oswald:wght@500;600;700&display=swap">
+<meta name="theme-color" content="#6a0d1a">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="app">
+<aside class="side">
+  <a href="/admin" class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#d7263d"/><circle cx="32" cy="32" r="27.5" fill="#fff"/><circle cx="32" cy="32" r="25.3" fill="#d7263d"/><circle cx="32" cy="32" r="22.4" fill="#fff"/><circle cx="32" cy="32" r="20.8" fill="#f5c542"/><circle cx="32" cy="32" r="19.8" fill="#0a1f4d"/><polygon fill="#fff" points="16.2,27.3 16.7,28.6 18.1,28.6 16.9,29.4 17.4,30.8 16.2,30.0 15.1,30.8 15.5,29.4 14.4,28.6 15.8,28.6"/><polygon fill="#fff" points="18.1,22.1 18.6,23.4 20.0,23.4 18.8,24.2 19.3,25.5 18.1,24.7 17.0,25.5 17.4,24.2 16.3,23.4 17.7,23.4"/><polygon fill="#fff" points="21.7,17.8 22.1,19.2 23.5,19.2 22.4,20.0 22.8,21.3 21.7,20.5 20.6,21.3 21.0,20.0 19.9,19.2 21.3,19.2"/><polygon fill="#fff" points="26.5,15.1 27.0,16.4 28.3,16.4 27.2,17.2 27.6,18.5 26.5,17.7 25.4,18.5 25.8,17.2 24.7,16.4 26.1,16.4"/><polygon fill="#fff" points="32.0,14.1 32.4,15.4 33.8,15.4 32.7,16.2 33.1,17.5 32.0,16.7 30.9,17.5 31.3,16.2 30.2,15.4 31.6,15.4"/><polygon fill="#fff" points="37.5,15.1 37.9,16.4 39.3,16.4 38.2,17.2 38.6,18.5 37.5,17.7 36.4,18.5 36.8,17.2 35.7,16.4 37.0,16.4"/><polygon fill="#fff" points="42.3,17.8 42.7,19.2 44.1,19.2 43.0,20.0 43.4,21.3 42.3,20.5 41.2,21.3 41.6,20.0 40.5,19.2 41.9,19.2"/><polygon fill="#fff" points="45.9,22.1 46.3,23.4 47.7,23.4 46.6,24.2 47.0,25.5 45.9,24.7 44.7,25.5 45.2,24.2 44.0,23.4 45.4,23.4"/><polygon fill="#fff" points="47.8,27.3 48.2,28.6 49.6,28.6 48.5,29.4 48.9,30.8 47.8,30.0 46.6,30.8 47.1,29.4 45.9,28.6 47.3,28.6"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,'DejaVu Serif',serif" font-weight="700" font-size="30" fill="#f5c542">T</text></svg><span>TrumpPad</span></a>
+  <nav class="nav" aria-label="Main">
+    <a href="#explore" data-tab="explore" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>Explore</span></a>
+    <a href="#create" data-tab="create"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V4M19 20v-11"/></svg><span>Launch</span></a>
+    <a href="#fees" data-tab="fees"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>Claim fees</span></a>
+    <a href="#guide" data-tab="guide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg><span>Docs</span></a>
+  </nav>
+  <div class="sidefoot"><a href="/admin/manage">Manage launches</a><form method="post" action="/admin/logout"><button class="linkbtn" type="submit">Sign out</button></form><button class="linkbtn" id="wbtn" type="button"><span id="wlabel">Connect Wallet</span></button><span class="net">Network <b id="net">Solana Devnet</b></span></div>
+</aside>
+<main class="main">
+  <!-- Explore -->
+  <section id="tab-explore">
+    <div class="intro">
+      <h1>Launch for freedom. <span>One coin, one approval.</span></h1>
+      <p class="lead">Built for the bold, made for America. Name your coin, wave the flag, and put it on the curve in minutes.</p>
+      <p>Pick your launchpad, sign with your own wallet, and let freedom ring. Your keys, your coin, your call. TrumpPad never holds your SOL.</p>
+      <div class="cta"><a href="#create" data-tab="create" class="btn go lg">Launch a coin</a><a href="#guide" data-tab="guide" class="btn lg">Docs</a></div>
+    </div>
+    <div class="ca" id="cabar" hidden><span><b>CA:</b> <code id="catext"></code></span><button class="btn" id="cacopy" type="button">Copy CA</button></div>
+    <div class="ticker" id="ticker" hidden><div class="trk" id="trk"></div></div>
+    <ol class="how">
+      <li><b><i>1</i>Pick</b><span>Choose LaunchLab or pump.fun.</span></li>
+      <li><b><i>2</i>Fill</b><span>Add a name, ticker and image for your coin.</span></li>
+      <li><b><i>3</i>Approve</b><span>Your wallet signs the launch.</span></li>
+      <li><b><i>4</i>Claim</b><span>Collect your creator fees from trades.</span></li>
+    </ol>
+    <ul class="facts">
+      <li><b>Your wallet, your keys</b><span>TrumpPad never asks for them.</span></li>
+      <li><b>Checked before you sign</b><span>Every launch is verified and dry run.</span></li>
+      <li><b>Read from the chain</b><span>Coin pages show public on-chain numbers.</span></li>
+    </ul>
+    <div class="finder">
+      <div class="filters" id="filters" role="group" aria-label="Launchpad">
+        <button type="button" class="f on" data-f="">All</button><button type="button" class="f" data-f="launchlab">Raydium LaunchLab</button><button type="button" class="f" data-f="pump">pump.fun</button>
+      </div>
+      <input type="text" id="search" placeholder="Search name or ticker" aria-label="Search name or ticker" maxlength="32">
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="note" id="lempty" hidden></p>
+    <p class="note" id="lcount"></p>
+  </section>
+
+  <!-- Create Coins -->
+  <section id="tab-create" hidden>
+    <div class="hero-batch">
+      <h1>Launch your coin</h1>
+      <p>One coin, on the launchpad you choose, from your own wallet.</p>
+      <div class="rail" id="rail"></div>
+    </div>
+    <div class="step">
+      <h3 id="vhead">Launch on</h3>
+      <div class="in">
+        <div class="venues" role="group" aria-labelledby="vhead">
+          <button type="button" class="venue on" id="v-launchlab" aria-pressed="true"><b>Raydium LaunchLab</b><span>Bonding curve, then a Raydium pool</span></button>
+          <button type="button" class="venue" id="v-pump" aria-pressed="false"><b>pump.fun</b><span id="vpumpnote">Bonding curve on pump.fun</span></button>
+        </div>
+        <p class="note" id="vfee"></p>
+      </div>
+    </div>
+    <div class="step" id="aibox" hidden>
+      <h3>AI ideas</h3>
+      <div class="in">
+        <p class="note">Say what your coin is about, name it if you like, then pick a ticker and logo for your coin.</p>
+        <div class="aifield"><label for="aiidea">Your idea</label><input type="text" id="aiidea" maxlength="300" placeholder="A sleepy robot that farms moon cabbages"></div>
+        <div class="aifield"><label for="ainame">Coin Name</label><input type="text" id="ainame" maxlength="32" placeholder="Leave empty and AI suggests names" autocomplete="off">
+          <label class="check" hidden><input type="checkbox" id="aiall"> Use for all coins</label></div>
+        <div class="aiask"><button class="btn go" id="aigo" type="button">Get tickers and logos</button></div>
+        <div class="msg" id="aimsg"></div>
+        <div class="aicards" id="aicards"></div>
+        <p class="note" id="aifine" hidden>AI suggestions can resemble existing names or art. Check them yourself before launching.</p>
+      </div>
+    </div>
+
+    <div id="coins"></div>
+
+    <div class="bottom" id="bottom">
+      <span class="who" id="summary">1 coin</span>
+      <span class="grow"></span>
+      <button class="btn go lg" id="rev" type="button">Review Launch</button>
+      <button class="btn" id="air" type="button" hidden>Get 1 devnet SOL</button>
+      <span class="fine2">Solana network fees are paid in SOL.</span>
+    </div>
+    <div class="msg" id="msg" style="margin-top:6px"></div>
+
+    <div class="review" id="review" hidden>
+      <h3>Review your launch</h3>
+      <p class="note" id="rvvenue" style="margin:0 0 12px"></p>
+      <div id="rvlist"></div>
+      <p id="rvtotal" style="margin:8px 0 0;font-weight:700"></p>
+      <div class="row"><button class="btn go lg" id="go" type="button">Launch</button><button class="btn" id="edit" type="button">Edit</button></div>
+      <p class="note" id="rvnote" style="margin:8px 0 0"></p>
+    </div>
+    <div class="log" id="log"></div>
+    <div id="results"></div>
+  </section>
+
+  <template id="coinform">
+    <div class="step coinform">
+      <h3><span class="title">Coin</span> <button class="cp remove" type="button">Remove</button></h3>
+      <div class="in"><table class="form"><tbody>
+        <tr><td class="k"><label>Coin Name <span class="req">*</span></label></td><td><input type="text" class="nm" maxlength="32" placeholder="Block Party" autocomplete="off"></td><td class="h">Name shown</td></tr>
+        <tr class="airow"><td class="k"></td><td><button type="button" class="btn aifill">Make ticker and logo</button><div class="aifillmsg msg" role="status"></div></td><td class="h">AI keeps your name</td></tr>
+        <tr><td class="k"><label>Ticker Symbol <span class="req">*</span></label></td><td><input type="text" class="tk short" maxlength="10" placeholder="BLOCK" autocomplete="off"></td><td class="h">Different for each coin</td></tr>
+        <tr><td class="k"><label>Coin Image <span class="req">*</span></label></td><td><input type="file" class="logofile" accept="image/png,image/jpeg,image/webp,image/gif"> <span class="thumb">&#9671;</span></td><td class="h">Up to 8 MB</td></tr>
+        <tr><td class="k"><label>Your First Buy</label></td><td><input type="text" class="buy short" value="0.1" inputmode="decimal"> SOL</td><td class="h buyhint"></td></tr>
+        <tr><td class="k"><label>Description</label></td><td><textarea class="ds" maxlength="500"></textarea></td><td class="h">Optional</td></tr>
+      </tbody></table>
+      <details><summary>Optional links</summary><table class="form"><tbody>
+        <tr><td class="k"><label>Twitter / X</label></td><td><input type="text" class="tw" placeholder="@yourcoin or a post link" maxlength="120"></td><td class="h">Handle or x.com link</td></tr>
+        <tr><td class="k"><label>Website</label></td><td><input type="text" class="ws" placeholder="https://yourcoin.xyz" maxlength="120"></td><td class="h">https://</td></tr>
+        <tr><td class="k"><label>After Launch</label></td><td><select class="og" aria-label="After launch"><option value="">Stay on this page</option><option value="gmgn">Open this coin on GMGN</option><option value="padre">Open this coin on Padre</option></select></td><td class="h">Opens a new tab. Allow pop-ups to open more than one</td></tr>
+      </tbody></table></details>
+      </div>
+    </div>
+  </template>
+
+  <!-- Creator fees -->
+  <section id="tab-fees" hidden>
+    <div class="sect"><h2>Creator Fees</h2><p>Connect the wallet you launched from. Raydium LaunchLab fees collect in one vault for all your coins there. Each pump.fun coin with a fee split collects its own, and <b>Pay out</b> sends you and TrumpPad your parts.</p></div>
+    <div class="row" style="margin-top:0"><button class="btn go" id="feechk" type="button">Check My Fees</button></div>
+    <div class="log" id="feelog"></div>
+    <div id="feelist"></div>
+  </section>
+
+  <!-- Launch guide -->
+  <section id="tab-guide" hidden>
+    <div class="sect"><h2>Launch Guide</h2>
+      <ol>
+        <li>Press <b>Connect Wallet</b> and approve Phantom.</li>
+        <li>Choose where to launch: <b>Raydium LaunchLab</b> or <b>pump.fun</b>. </li>
+        <li>Fill in your coin's name, ticker and image.</li>
+        <li>Press <b>Review Launch</b>, check the details, then <b>Launch</b>.</li>
+        <li>Sign the free sign-in message, then approve the launch transactions.</li>
+      </ol>
+      <p><b>Does TrumpPad hold my SOL?</b> No. You sign every transaction in your own wallet and pay its fees.</p>
+      <p><b>Where do the coins trade?</b> On the bonding curve of the launchpad you chose. A coin that fills its curve moves to a Raydium CPMM pool (LaunchLab) or to PumpSwap (pump.fun).</p>
+      <p><b>What does TrumpPad take on pump.fun?</b> A share of the coin's creator fees, shown before you launch. It is a split written on-chain inside your launch.</p>
+      <p><b>Can I launch more than one coin?</b> One at a time. Launch another when this one is done.</p>
+      <p><b>Can I try it first?</b> Yes. TrumpPad starts on devnet, which uses free test money.</p>
+    </div>
+  </section>
+
+  <p class="fine">Launching creates real coins on Solana's <span id="fnet">devnet</span>. You sign every transaction in your own wallet and pay its fees; TrumpPad never holds your SOL. A coin can lose all of its value. TrumpPad does not vouch for any coin launched here. Nothing here is financial advice. TrumpPad is an independent launchpad and is not affiliated with or endorsed by any person, campaign or organization.</p>
+</main>
+
+<script src="/launch.js"></script>
+<script src="/app.js"></script>
+<script src="/bg.js" defer></script>
+</body>
+</html>

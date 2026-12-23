@@ -52,14 +52,17 @@ td,th{border:1px solid #ffffff33;padding:5px 8px;min-width:28px}
 "use strict";
 const $=id=>document.getElementById(id);
 const G=9.81, R=0.09, CUP=0.55, CUPR=0.3;
+// carry = distance through the air at full power, spin = backspin
 const CLUBS=[
- {name:"Driver",v:52,a:22},
- {name:"Iron",v:38,a:31},
- {name:"Wedge",v:25,a:47},
- {name:"Putter",v:11,a:0}
+ {name:"Driver",carry:172,a:15,spin:.9},
+ {name:"Iron",carry:112,a:25,spin:.95},
+ {name:"Wedge",carry:56,a:45,spin:1},
+ {name:"Putter",v:11,a:0,spin:0}
 ];
-const SURF={green:{f:1.5,b:.25,k:.75,name:"Green"},fair:{f:3.6,b:.34,k:.72,name:"Fairway"},tee:{f:3.6,b:.3,k:.7,name:"Tee"},
- rough:{f:9,b:.22,k:.5,name:"Rough"},sand:{f:22,b:.03,k:.15,name:"Sand"},water:{f:30,b:0,k:0,name:"Water"}};
+// f: rolling resistance, b: bounce, k: speed kept on landing, bite: how hard backspin grabs
+const SURF={green:{f:2.1,b:.28,k:.56,bite:4.5,name:"Green"},fair:{f:5.5,b:.3,k:.52,bite:2.8,name:"Fairway"},tee:{f:5.5,b:.3,k:.52,bite:2.5,name:"Tee"},
+ rough:{f:12,b:.18,k:.32,bite:.8,name:"Rough"},sand:{f:30,b:.02,k:.08,bite:0,name:"Sand"},water:{f:30,b:0,k:0,bite:0,name:"Water"}};
+const KD=.0042, KL=.0021; // air drag and spin lift
 
 /* ---------- random ---------- */
 function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -109,6 +112,9 @@ function makeHole(seed){
   if(heightAt(h,x,z)<.6||h.sand.some(s=>Math.hypot(x-s.x,z-s.z)<s.r+3))continue;
   h.trees.push({x,z,s:rr(.7,1.5),y:heightAt(h,x,z),pine:noise(x/50,z/50,seed+9)>.5});
  }
+ h.tg=new Map();
+ for(const t of h.trees){const i=Math.floor(t.x/8),j=Math.floor(t.z/8);
+  for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){const k=a*4096+b;if(!h.tg.has(k))h.tg.set(k,[]);h.tg.get(k).push(t)}}
  return h;
 }
 function pathDist(h,x,z){
@@ -289,36 +295,115 @@ function buildWorld(h){
 }
 
 /* ---------- game state ---------- */
-let seed,hole=0,scores=[],pars=[],strokes=0,club=0,aim=0,power=0,charging=false,dir=1,state="aim",last=new THREE.Vector3(),overhead=false,zoom=1,still=0,age=0;
-const vel=new THREE.Vector3(),camPos=new THREE.Vector3(),camLook=new THREE.Vector3();
+const mine=newBall();
+let seed,hole=0,scores=[],pars=[],strokes=0,club=0,aim=0,power=0,charging=false,dir=1,state="aim",last=new THREE.Vector3(),overhead=false,zoom=1;
+const camPos=new THREE.Vector3(),camLook=new THREE.Vector3();
 
 function newCourse(s){
- seed=s??(Math.random()*1e6|0);hole=0;scores=[];pars=[];
+ seed=s??(Math.random()*1e6|0);hole=0;scores=[];pars=[];for(const a of RIVALS)a.scores=[];
  const r=rng(seed);newCourse.seeds=[];for(let i=0;i<9;i++)newCourse.seeds.push(r()*1e9|0);
  loadHole();
 }
 function loadHole(){
  H=makeHole(newCourse.seeds[hole]);pars[hole]=H.par;buildWorld(H);
- strokes=0;vel.set(0,0,0);ball.visible=true;anim=null;$("tick").style.display="none";
+ strokes=0;resetRivals();ball.visible=true;anim=null;$("tick").style.display="none";
  ball.position.set(0,heightAt(H,0,0)+R,0);
  setup(true);
  toast("Hole "+(hole+1)+" · Par "+H.par);
 }
 const lie=()=>surfaceAt(H,ball.position.x,ball.position.z);
 const toPin=()=>Math.hypot(H.pin.x-ball.position.x,H.pin.z-ball.position.z);
-const lieFactor=()=>{const s=lie();return s==="sand"?(club===2?.8:.4):s==="rough"?(club===3?1:.82):1};
-function launch(p){
- const c=CLUBS[club],v=c.v*Math.sqrt(p*lieFactor()),a=c.a*Math.PI/180;
- return new THREE.Vector3(Math.sin(aim)*v*Math.cos(a),v*Math.sin(a),-Math.cos(aim)*v*Math.cos(a));
+const factorFor=(surf,c)=>surf==="sand"?(c===2?.8:.4):surf==="rough"?(c===3?1:.8):1;
+
+/* ---------- ball physics (shared by you and the computer players) ---------- */
+function newBall(){return{p:new THREE.Vector3(),v:new THREE.Vector3(),spin:0,still:0,age:0}}
+function strike(s,c,power,dir,factor){
+ const C=CLUBS[c],v=C.v*Math.sqrt(power*factor),a=C.a*Math.PI/180;
+ s.v.set(Math.sin(dir)*v*Math.cos(a),v*Math.sin(a),-Math.cos(dir)*v*Math.cos(a));
+ s.spin=C.spin*(factor<1?factor*.6:1);s.still=0;s.age=0;
 }
-// flat-ground estimate, no wind
-function estimate(p){
- const c=CLUBS[club];
- if(club===3)return Math.pow(c.v,2)*p*lieFactor()/(2*SURF.green.f);
- const v=launch(p),dt=.02;let x=0,y=0,vx=Math.hypot(v.x,v.z),vy=v.y;
- do{vy-=G*dt;vx*=1-.06*dt;vy*=1-.06*dt;x+=vx*dt;y+=vy*dt}while(y>0);
- return x;
+function air(s,dt,wx,wz){
+ const v=s.v,rx=v.x-wx,ry=v.y,rz=v.z-wz,sp=Math.hypot(rx,ry,rz),hs=Math.hypot(rx,rz)||1e-6;
+ const L=KL*s.spin*sp; // lift acts at right angles to the flight
+ v.x+=(-KD*sp*rx-L*ry*rx/hs)*dt;
+ v.y+=(-G-KD*sp*ry+L*hs)*dt;
+ v.z+=(-KD*sp*rz-L*ry*rz/hs)*dt;
+ s.spin*=1-.12*dt;
 }
+function land(s,n,f){
+ const v=s.v,vn=v.dot(n);
+ v.addScaledVector(n,-vn);
+ const t=v.length();
+ if(t>0){
+  // turf grabs the ball, harder the steeper it comes down, and backspin checks it
+  const steep=clamp(-vn/(t-vn),0,1);
+  const after=Math.max(t*f.k*(1-.3*steep)-s.spin*f.bite*steep*1.6,-s.spin*f.bite*.45);
+  v.multiplyScalar(after/t);
+ }
+ v.addScaledVector(n,-vn*f.b*clamp(1.25+vn*.02,.5,1));
+ s.spin*=.35;
+}
+function stepBall(s,dt){
+ const p=s.p,vel=s.v;s.age+=dt;
+ if(p.y>heightAt(H,p.x,p.z)+R+.04){
+  const w=H.wind;air(s,dt,Math.sin(w.a)*w.s*.7,-Math.cos(w.a)*w.s*.7);
+ }
+ p.addScaledVector(vel,dt);
+ const near=H.tg.get(Math.floor(p.x/8)*4096+Math.floor(p.z/8));
+ if(near)for(const t of near){
+  const dx=p.x-t.x,dz=p.z-t.z;if(Math.abs(dx)>5||Math.abs(dz)>5)continue;
+  const up=p.y-t.y,d=Math.hypot(dx,dz),rad=up<3*t.s?.55*t.s:up<9*t.s?2.2*t.s*(t.pine?clamp(1-(up/t.s-3)/7,0,1):1):0;
+  if(d<rad+R&&d>0){
+   const nx=dx/d,nz=dz/d,vn=vel.x*nx+vel.z*nz;
+   if(vn<0){vel.x-=1.4*vn*nx;vel.z-=1.4*vn*nz;vel.multiplyScalar(up<3*t.s?.45:.3);s.spin=0}
+   p.x=t.x+nx*(rad+R);p.z=t.z+nz*(rad+R);
+  }
+ }
+ if(p.x<H.x0+1||p.x>H.x1-1||p.z<H.z0+1||p.z>H.z1-1)return"oob";
+ const h=heightAt(H,p.x,p.z);
+ if(h<0&&p.y<R*.5)return"water";
+ if(p.y<=h+R+.04){
+  if(Math.hypot(p.x-H.pin.x,p.z-H.pin.z)<CUP&&vel.length()<6)return"sunk";
+  const f=SURF[surfaceAt(H,p.x,p.z)],n=normalAt(H,p.x,p.z),vn=vel.dot(n);
+  if(p.y<h+R)p.y=h+R;
+  if(vn<-1.6)land(s,n,f);
+  else{
+   vel.addScaledVector(n,-vn);
+   const g=new THREE.Vector3(0,-G,0);g.addScaledVector(n,-g.dot(n));
+   vel.addScaledVector(g,dt);
+   const sp=vel.length();
+   if(sp>0)vel.multiplyScalar(Math.max(0,sp-f.f*dt)/sp);
+   s.spin=0;
+   s.still=vel.length()<.25?s.still+dt:0;
+   if(s.still>.3||s.age>25){if(h<0)return"water";vel.set(0,0,0);return"rest"}
+  }
+ }
+ return null;
+}
+
+// flat, windless fairway: used for the distance guide and to set club speeds
+function flat(c,power,factor){
+ const s=newBall(),up=new THREE.Vector3(0,1,0),dt=1/120;strike(s,c,power,Math.PI/2,factor);
+ let carry=0;
+ for(let i=0;i<3000;i++){
+  air(s,dt,0,0);s.p.addScaledVector(s.v,dt);
+  if(s.p.y<=0&&s.v.y<0){
+   if(!carry)carry=s.p.x;
+   s.p.y=0;if(s.v.y>-1.6)break;land(s,up,SURF.fair);
+  }
+ }
+ s.v.y=0;const v=s.v.x;
+ return{carry,total:s.p.x+Math.sign(v)*v*v/(2*SURF.fair.f)};
+}
+CLUBS.forEach((C,c)=>{if(!C.carry)return;let lo=10,hi=110;for(let i=0;i<24;i++){C.v=(lo+hi)/2;if(flat(c,1,1).carry>C.carry)hi=C.v;else lo=C.v}});
+const estCache=new Map();
+function estimate(p,c=club,factor=factorFor(lie(),c)){
+ if(c===3)return CLUBS[3].v**2*p*factor/(2*SURF.green.f);
+ const q=Math.round(p*50)/50,key=c+":"+q+":"+factor;
+ if(!estCache.has(key))estCache.set(key,q>0?flat(c,q,factor).total:0);
+ return estCache.get(key);
+}
+
 function setup(auto){
  state="aim";power=0;charging=false;anim=null;phi=0;last.copy(ball.position);
  const d=toPin(),s=lie();
@@ -338,60 +423,115 @@ function setup(auto){
 function hit(){
  if(state!=="aim")return;
  const p=Math.max(power,.04);
- last.copy(ball.position);vel.copy(launch(p));
- strokes++;state="moving";still=0;age=0;$("tick").style.display="block";$("tick").style.left=p*100+"%";hud();
+ last.copy(ball.position);mine.p.copy(ball.position);strike(mine,club,p,aim,factorFor(lie(),club));
+ strokes++;state="moving";rivalsPlay();$("tick").style.display="block";$("tick").style.left=p*100+"%";hud();
 }
 function penalty(text){
- strokes++;toast(text+" +1");ball.position.copy(last);vel.set(0,0,0);setup(true);
+ strokes++;toast(text+" +1");ball.position.copy(last);setup(true);
 }
 function sink(){
- state="done";vel.set(0,0,0);ball.visible=false;scores[hole]=strokes;
+ state="done";ball.visible=false;scores[hole]=strokes;finishRivals();
  const d=strokes-H.par;
  toast(strokes===1?"HOLE IN ONE!":({"-3":"Albatross!","-2":"Eagle!","-1":"Birdie!","0":"Par","1":"Bogey","2":"Double bogey"}[d]||"+"+d));
  hud();setTimeout(showCard,1600);
 }
 function step(dt){
- const p=ball.position;age+=dt;
- const floor=heightAt(H,p.x,p.z)+R;
- if(p.y>floor+.04){
-  vel.y-=G*dt;vel.multiplyScalar(1-.06*dt);
-  vel.x+=Math.sin(H.wind.a)*H.wind.s*.14*dt;vel.z-=Math.cos(H.wind.a)*H.wind.s*.14*dt;
+ const res=stepBall(mine,dt);ball.position.copy(mine.p);
+ if(res==="sunk")sink();
+ else if(res==="water")penalty("Splash!");
+ else if(res==="oob")penalty("Out of bounds");
+ else if(res==="rest")setup(true);
+}
+
+/* ---------- computer players ---------- */
+// power/aim/putt: how much each one mishits. miss: chance of a really bad shot.
+const RIVALS=[
+ {name:"Rusty",color:0x3aa0ff,power:.2,aim:.11,putt:.17,miss:.19},
+ {name:"Sam",color:0xffd93d,power:.16,aim:.09,putt:.13,miss:.14},
+ {name:"Avery",color:0xd26bff,power:.11,aim:.06,putt:.09,miss:.08}
+];
+const SIM=1/120;
+for(const a of RIVALS){
+ a.scores=[];a.pos=new THREE.Vector3();a.path=null;
+ a.mesh=new THREE.Mesh(new THREE.SphereGeometry(R,16,12),new THREE.MeshBasicMaterial({color:a.color}));scene.add(a.mesh);
+ const c=document.createElement("canvas");c.width=128;c.height=40;const g=c.getContext("2d");
+ g.fillStyle="rgba(12,30,20,.75)";g.fillRect(0,0,128,40);g.font="bold 24px system-ui,sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#"+a.color.toString(16).padStart(6,"0");g.fillText(a.name,64,21);
+ a.tag=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,sizeAttenuation:false}));a.tag.scale.set(.075,.0235,1);a.tag.renderOrder=6;scene.add(a.tag);
+}
+function resetRivals(){for(const a of RIVALS){a.strokes=0;a.done=false;a.path=null;a.pos.set(0,heightAt(H,0,0)+R,0)}}
+function run(from,c,power,dir,factor,path){
+ const s=newBall();s.p.copy(from);strike(s,c,power,dir,factor);
+ let res=null,i=0;
+ while(!res&&i<3600){res=stepBall(s,SIM);if(path&&i%4===0)path.push(s.p.clone());i++}
+ if(path)path.push(s.p.clone());
+ return{res:res||"rest",p:s.p};
+}
+const headingTo=(from,t)=>Math.atan2(t.x-from.x,-(t.z-from.z));
+// try a spread of shots and keep the one that finishes in the best spot
+function plan(from){
+ const surf=surfaceAt(H,from.x,from.z),d=Math.hypot(H.pin.x-from.x,H.pin.z-from.z);
+ const rate=o=>{
+  if(o.res==="sunk")return-100;
+  if(o.res!=="rest")return 1000;
+  const q=Math.hypot(H.pin.x-o.p.x,H.pin.z-o.p.z),l=surfaceAt(H,o.p.x,o.p.z);
+  return q+(l==="sand"?25:l==="rough"?12:0);
+ };
+ let best={score:1e9,c:2,power:.5,dir:headingTo(from,H.pin)};
+ const tryShot=(c,power,dir)=>{const score=rate(run(from,c,power,dir,factorFor(surf,c)));if(score<best.score)best={score,c,power,dir}};
+ if(surf==="green"){
+  const base=clamp(d/estimate(1,3,1),.02,1),h=headingTo(from,H.pin);
+  for(const m of[.8,.95,1.05,1.15,1.3,1.5])for(const o of[-.07,-.03,0,.03,.07])tryShot(3,clamp(base*m,.02,1),h+o);
+  return best;
  }
- p.addScaledVector(vel,dt);
- // trees
- for(const t of H.trees){
-  const dx=p.x-t.x,dz=p.z-t.z;if(Math.abs(dx)>5||Math.abs(dz)>5)continue;
-  const up=p.y-t.y,d=Math.hypot(dx,dz),rad=up<3*t.s?.55*t.s:up<9*t.s?2.2*t.s*(t.pine?clamp(1-(up/t.s-3)/7,0,1):1):0;
-  if(d<rad+R&&d>0){
-   const nx=dx/d,nz=dz/d,vn=vel.x*nx+vel.z*nz;
-   if(vn<0){vel.x-=1.4*vn*nx;vel.z-=1.4*vn*nz;vel.multiplyScalar(up<3*t.s?.55:.3)}
-   p.x=t.x+nx*(rad+R);p.z=t.z+nz*(rad+R);
-  }
+ const reach=estimate(1,1,1);
+ const aims=[headingTo(from,H.pin)];
+ if(d>reach){
+  let near=0,bd=1e9;H.path.forEach((p,i)=>{const q=Math.hypot(p.x-from.x,p.z-from.z);if(q<bd){bd=q;near=i}});
+  for(const far of[reach,reach*1.6]){let t=H.pin;for(let i=near;i<H.path.length;i++)if(Math.hypot(H.path[i].x-from.x,H.path[i].z-from.z)>far){t=H.path[i];break}aims.push(headingTo(from,t))}
  }
- if(p.x<H.x0+1||p.x>H.x1-1||p.z<H.z0+1||p.z>H.z1-1)return penalty("Out of bounds");
- const h=heightAt(H,p.x,p.z);
- if(h<0&&p.y<R*.5)return penalty("Splash!");
- const pd=Math.hypot(p.x-H.pin.x,p.z-H.pin.z);
- if(p.y<=h+R+.04){
-  if(pd<CUP&&vel.length()<7)return sink();
-  const s=SURF[surfaceAt(H,p.x,p.z)],n=normalAt(H,p.x,p.z),vn=vel.dot(n);
-  if(p.y<h+R)p.y=h+R;
-  if(vn<-2){
-   vel.addScaledVector(n,-vn);vel.multiplyScalar(s.k);vel.addScaledVector(n,-vn*s.b);
-  }else{
-   vel.addScaledVector(n,-vn);
-   const g=new THREE.Vector3(0,-G,0);g.addScaledVector(n,-g.dot(n));
-   vel.addScaledVector(g,dt);
-   const sp=vel.length();
-   if(sp>0)vel.multiplyScalar(Math.max(0,sp-s.f*dt)/sp);
-   still=vel.length()<.25?still+dt:0;
-   if(still>.3||age>25){
-    if(h<0)return penalty("Splash!");
-    vel.set(0,0,0);setup(true);
-   }
+ for(let c=0;c<3;c++){
+  if(c===0&&(surf==="sand"||surf==="rough"||d<estimate(1,1,1)))continue;
+  if(c===2&&d>estimate(1,2,1)*2.2&&surf!=="sand")continue;
+  for(const h of aims)for(const o of[-.07,0,.07])for(const power of[.25,.45,.65,.82,1])tryShot(c,power,h+o);
+ }
+ const b={...best};
+ for(const m of[-.1,-.05,.05,.1])tryShot(b.c,clamp(b.power+m,.03,1),b.dir);
+ return best;
+}
+const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(6.2832*Math.random());
+function takeShot(a){
+ const surf=surfaceAt(H,a.pos.x,a.pos.z),shot=plan(a.pos),putt=shot.c===3;
+ let power=shot.power*(1+gauss()*(putt?a.putt:a.power));
+ let dir=shot.dir+gauss()*(putt?a.aim*.45:a.aim);
+ if(!putt&&Math.random()<a.miss){power*=.35+Math.random()*.35;dir+=gauss()*a.aim*2}
+ const path=[],o=run(a.pos,shot.c,clamp(power,.02,1),dir,factorFor(surf,shot.c),path);
+ a.strokes++;
+ if(o.res==="sunk")a.done=true;
+ else if(o.res==="rest")a.pos.copy(o.p);
+ else a.strokes++; // penalty, replay from the same spot
+ if(!a.done&&a.strokes>=10){a.done=true;a.strokes=10}
+ if(a.done)a.scores[hole]=a.strokes;
+ return path;
+}
+function rivalsPlay(){for(const a of RIVALS)if(!a.done){a.path=takeShot(a);a.t=0}}
+function finishRivals(){for(const a of RIVALS)while(!a.done)takeShot(a)}
+function moveRivals(dt){
+ for(const a of RIVALS){
+  let at=a.pos,show=!a.done;
+  if(a.path){
+   a.t+=dt*30; // one stored point every 1/30 s
+   if(a.t>=a.path.length-1)a.path=null;else{at=a.path[Math.floor(a.t)];show=true}
   }
+  const s=Math.max(1,cam.position.distanceTo(at)/11);
+  a.mesh.visible=a.tag.visible=show&&state!=="done";
+  a.mesh.position.copy(at);a.mesh.position.y+=(s-1)*R;a.mesh.scale.setScalar(s);
+  a.tag.position.copy(at);a.tag.position.y+=.45+s*.12;
+  // hide labels that would pile up on the tee
+  if(Math.hypot(at.x-ball.position.x,at.z-ball.position.z)<1.5)a.mesh.visible=a.tag.visible=false;
  }
 }
+// score against par over finished holes
+const standing=list=>list.reduce((t,v,i)=>v==null?t:t+v-pars[i],0);
 
 /* ---------- UI ---------- */
 let toastT;
@@ -403,8 +543,9 @@ function hud(){
  const w=H.wind,s=lie();
  $("info").innerHTML=`<b>Hole ${hole+1}/9 · Par ${H.par}</b><br>${H.yards} yd · Stroke ${strokes+(state==="aim"?1:0)}<br>`+
   `To pin: <strong>${toPin()<20?Math.round(toPin()*3.281)+" ft":yd(toPin())+" yd"}</strong><br>Lie: ${SURF[s].name}<br>`+
-  `Wind: ${Math.round(w.s*2.237)} mph <span id="arrow" style="display:inline-block">↑</span><br>Score: ${rel(total())}`;
- [...$("clubs").children].forEach((b,i)=>{b.classList.toggle("on",i===club);const k=club;club=i;const e=estimate(1);club=k;b.textContent=CLUBS[i].name+" "+(i===3?Math.round(e*3.281)+"ft":yd(e))});
+  `Wind: ${Math.round(w.s*2.237)} mph <span id="arrow" style="display:inline-block">↑</span><br>`+`<div style="margin-top:6px;border-top:1px solid #fff4;padding-top:4px">You: <strong>${rel(total())}</strong>`+
+  RIVALS.map(a=>`<br><span style="color:#${a.color.toString(16).padStart(6,"0")}">●</span> ${a.name}: ${rel(standing(a.scores))}`).join("")+"</div>";
+ [...$("clubs").children].forEach((b,i)=>{b.classList.toggle("on",i===club);const e=estimate(1,i,factorFor(s,i));b.textContent=CLUBS[i].name+" "+(i===3?Math.round(e*3.281)+"ft":yd(e))});
 }
 CLUBS.forEach((c,i)=>{const b=document.createElement("button");b.onclick=()=>{if(state==="aim"){club=i;hud()}};$("clubs").appendChild(b)});
 function showCard(){
@@ -413,8 +554,10 @@ function showCard(){
  try{best=localStorage.getItem("golfBest");if(done&&(best===null||total()<+best)){best=total();localStorage.setItem("golfBest",best)}}catch(e){}
  const cells=f=>Array.from({length:9},(_,i)=>`<td>${f(i)}</td>`).join("");
  const box=$("card").firstElementChild;
- box.innerHTML=`<h2>${done?"Round complete: "+rel(total()):"Scorecard"}</h2><p>Course #${seed}${best!==null?" · Best round "+rel(+best):""}</p>
- <div style="overflow-x:auto"><table><tr><th>Hole</th>${cells(i=>i+1)}</tr><tr><th>Par</th>${cells(i=>pars[i]??"–")}</tr><tr><th>You</th>${cells(i=>scores[i]??"–")}</tr></table></div>
+ const low=Math.min(...RIVALS.map(a=>standing(a.scores))),me=total();
+ const result=me<low?"You win!":me===low?"You tied for the lead":RIVALS.find(a=>standing(a.scores)===low).name+" wins";
+ box.innerHTML=`<h2>${done?result+" ("+rel(me)+")":"Scorecard"}</h2><p>Course #${seed}${best!==null?" · Best round "+rel(+best):""}</p>
+ <div style="overflow-x:auto"><table><tr><th>Hole</th>${cells(i=>i+1)}<th>+/-</th></tr><tr><th>Par</th>${cells(i=>pars[i]??"–")}<th></th></tr><tr><th>You</th>${cells(i=>scores[i]??"–")}<th>${rel(total())}</th></tr>${RIVALS.map(a=>`<tr><th>${a.name}</th>${cells(i=>a.scores[i]??"–")}<th>${rel(standing(a.scores))}</th></tr>`).join("")}</table></div>
  <div class="row">${state==="done"&&hole<8?'<button id="next" class="on">Next hole</button>':state!=="done"?'<button id="close" class="on">Back to game</button>':""}<button id="new">New random course</button></div>`;
  $("card").style.display="flex";
  const hide=()=>$("card").style.display="none";
@@ -457,6 +600,7 @@ function drawMap(){
  const dot=(x,z,col,r)=>{g.fillStyle=col;g.beginPath();g.arc((x-H.x0)*k,(z-H.z0)*k,r,0,7);g.fill()};
  dot(H.pin.x,H.pin.z,"#e83333",3.5);
  if(state==="aim"){g.strokeStyle="#ffd93d";g.beginPath();const e=estimate(charging?power:1);g.moveTo((ball.position.x-H.x0)*k,(ball.position.z-H.z0)*k);g.lineTo((ball.position.x+Math.sin(aim)*e-H.x0)*k,(ball.position.z-Math.cos(aim)*e-H.z0)*k);g.stroke()}
+ for(const a of RIVALS)if(!a.done)dot(a.pos.x,a.pos.z,"#"+a.color.toString(16).padStart(6,"0"),2.5);
  dot(ball.position.x,ball.position.z,"#fff",3);
 }
 
@@ -494,6 +638,7 @@ function loop(now){
  cam.position.copy(camPos);cam.lookAt(camLook);
  // keep the ball findable when the camera is far away
  const bs=Math.max(1,cam.position.distanceTo(b)/11);ballMesh.scale.setScalar(bs);ballMesh.position.y=(bs-1)*R;
+ moveRivals(dt);
  // flag: hide pole when putting up close
  flag.userData.pole.visible=flag.userData.cw.visible=!(toPin()<4&&state==="aim");
  flag.userData.cw.rotation.y=Math.PI/2-H.wind.a+Math.sin(now/180)*.12;
@@ -504,7 +649,7 @@ function loop(now){
 newCourse();
 requestAnimationFrame(loop);
 window.__golf={get state(){return state},get strokes(){return strokes},get H(){return H},ball,newCourse,
- shot(p){power=p;hit()},swingTo(p){charging=true;power=p},let(){release()},frame(d){animate(d)},run(){let n=0;while(state==="moving"&&n++<9000)step(1/240)},setup};
+ shot(p){power=p;hit()},RIVALS,takeShot,plan,resetRivals,flat,estimate,CLUBS,get club(){return club},get aim(){return aim},set aim(v){aim=v},swingTo(p){charging=true;power=p},let(){release()},frame(d){animate(d)},run(){let n=0;while(state==="moving"&&n++<9000)step(1/240)},setup};
 </script>
 </body>
 </html>

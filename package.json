@@ -1,0 +1,22 @@
+{
+  "name": "golfpad",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Random Links 3D golf, with a private coin launcher at /admin.",
+  "scripts": {
+    "build": "cd launcher && node build.mjs",
+    "start": "node server.js",
+    "test": "node test/gate.test.js && node launcher/test/trumppad.test.js",
+    "test:guard": "esbuild launcher/test/guard.test.mjs --bundle --platform=node --outfile=launcher/dist/guard.test.cjs --log-level=warning && node launcher/dist/guard.test.cjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@pump-fun/pump-sdk": "4.3.1",
+    "@raydium-io/raydium-sdk-v2": "0.2.87-alpha",
+    "@solana/spl-token": "^0.4.8",
+    "@solana/web3.js": "^1.98.4",
+    "bn.js": "^5.2.2",
+    "buffer": "^6.0.3",
+    "esbuild": "^0.25.0"
+  }
+}
