@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Random Links</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#8fc6ee;font:14px system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+canvas#c{display:block;touch-action:none}
+.p{position:fixed;background:rgba(12,30,20,.72);border-radius:12px;padding:10px 14px}
+#info{top:10px;left:10px;line-height:1.55}
+#info b{font-size:19px}
+#map{top:10px;right:10px;padding:6px;line-height:0}
+#map canvas{border-radius:8px}
+#bar{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 10px}
+#meter{width:min(520px,100%);height:18px;background:rgba(12,30,20,.72);border-radius:9px;overflow:hidden;position:relative}
+#fill{height:100%;width:0;background:linear-gradient(90deg,#7be36b,#ffd93d 70%,#ff5a3c);background-size:520px 100%}
+#tick{position:absolute;top:0;bottom:0;width:3px;background:#fff;display:none}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+button{font:600 14px system-ui,sans-serif;color:#fff;background:rgba(12,30,20,.78);border:2px solid transparent;border-radius:10px;padding:9px 13px;cursor:pointer;touch-action:none}
+button.on{border-color:#ffd93d}
+#swing{background:#e8531f;font-size:18px;padding:13px 46px}
+#msg{position:fixed;top:30%;left:0;right:0;text-align:center;font-size:34px;font-weight:800;text-shadow:0 3px 10px #0009;pointer-events:none;opacity:0;transition:opacity .3s}
+#card{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#0008;padding:14px}
+#card>div{background:#12301f;border-radius:16px;padding:20px;max-width:100%;max-height:100%;overflow:auto;text-align:center}
+table{border-collapse:collapse;margin:14px auto}
+td,th{border:1px solid #ffffff33;padding:5px 8px;min-width:28px}
+#help{font-size:12px;text-shadow:0 1px 3px #000;text-align:center}
+@media(max-width:600px){#help{display:none}button{padding:8px 9px;font-size:13px}#info{font-size:12px}#info b{font-size:15px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="p" id="info"></div>
+<div class="p" id="map"><canvas id="mm"></canvas></div>
+<div id="msg"></div>
+<div id="bar">
+  <div id="help">Drag or ← → to aim · Hold SWING (or Space) and release to hit · 1–4 clubs · scroll to zoom · V overhead</div>
+  <div class="row" id="clubs"></div>
+  <div id="meter"><div id="fill"></div><div id="tick"></div></div>
+  <div class="row">
+    <button id="view">Overhead</button>
+    <button id="swing">SWING</button>
+    <button id="scoreBtn">Scorecard</button>
+  </div>
+</div>
+<div id="card"><div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const G=9.81, R=0.09, CUP=0.55, CUPR=0.3;
+const CLUBS=[
+ {name:"Driver",v:52,a:22},
+ {name:"Iron",v:38,a:31},
+ {name:"Wedge",v:25,a:47},
+ {name:"Putter",v:11,a:0}
+];
+const SURF={green:{f:1.5,b:.25,k:.75,name:"Green"},fair:{f:3.6,b:.34,k:.72,name:"Fairway"},tee:{f:3.6,b:.3,k:.7,name:"Tee"},
+ rough:{f:9,b:.22,k:.5,name:"Rough"},sand:{f:22,b:.03,k:.15,name:"Sand"},water:{f:30,b:0,k:0,name:"Water"}};
+
+/* ---------- random ---------- */
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hash(x,y,s){let h=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,1442695041)|0;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296}
+const sm=t=>t*t*(3-2*t);
+function noise(x,y,s){const i=Math.floor(x),j=Math.floor(y),u=sm(x-i),v=sm(y-j);
+ const a=hash(i,j,s),b=hash(i+1,j,s),c=hash(i,j+1,s),d=hash(i+1,j+1,s);
+ return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ramp=(d,a,b)=>sm(clamp((d-a)/(b-a),0,1));
+
+/* ---------- course generation ---------- */
+let H=null;
+function makeHole(seed){
+ const r=rng(seed), rr=(a,b)=>a+r()*(b-a);
+ const par=[3,4,4,4,5][Math.floor(r()*5)];
+ const len=par===3?rr(95,155):par===4?rr(245,340):rr(400,480);
+ const bend=par===3?rr(-12,12):rr(-.24,.24)*len;
+ const p0={x:0,z:0}, p2={x:rr(-20,20),z:-len}, p1={x:bend+p2.x/2,z:-len*rr(.45,.65)};
+ const path=[];
+ for(let i=0;i<=60;i++){const t=i/60,m=1-t;path.push({x:m*m*p0.x+2*m*t*p1.x+t*t*p2.x,z:m*m*p0.z+2*m*t*p1.z+t*t*p2.z,t})}
+ const h={seed,par,path,len,tee:p0,pin:p2,gr:rr(12,17),fw:rr(13,20),sand:[],water:[],trees:[],amp:rr(2,7)};
+ let L=0;for(let i=1;i<path.length;i++)L+=Math.hypot(path[i].x-path[i-1].x,path[i].z-path[i-1].z);
+ h.yards=Math.round(L*1.09361);
+ const at=t=>{const i=clamp(Math.round(t*60),1,59),a=path[i-1],b=path[i+1],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);return{x:path[i].x,z:path[i].z,nx:-dz/l,nz:dx/l}};
+ // water hazards
+ const nw=par===3?(r()<.55?1:0):Math.floor(r()*3);
+ for(let i=0;i<nw;i++){
+  if(par===3){const c=at(rr(.45,.65));h.water.push({x:c.x+rr(-8,8),z:c.z,r:rr(16,24)})}
+  else{const c=at(rr(.25,.8)),s=r()<.5?-1:1,rad=rr(14,28),o=s*(h.fw*rr(.5,1)+rad*.8);h.water.push({x:c.x+c.nx*o,z:c.z+c.nz*o,r:rad})}
+ }
+ // bunkers
+ const ng=1+Math.floor(r()*3);
+ for(let i=0;i<ng;i++){const a=rr(0,Math.PI*2),rad=rr(4,7),d=h.gr+rad+rr(-.5,3);h.sand.push({x:p2.x+Math.cos(a)*d,z:p2.z+Math.sin(a)*d,r:rad})}
+ if(par>3)for(let i=0,n=1+Math.floor(r()*3);i<n;i++){const c=at(rr(.4,.8)),o=(r()<.5?-1:1)*h.fw*rr(.7,1.1);h.sand.push({x:c.x+c.nx*o,z:c.z+c.nz*o,r:rr(4,8)})}
+ // bounds
+ const xs=path.map(p=>p.x),zs=path.map(p=>p.z),M=75;
+ h.x0=Math.min(...xs)-M;h.x1=Math.max(...xs)+M;h.z0=Math.min(...zs)-55;h.z1=Math.max(...zs)+40;
+ h.wind={a:rr(0,Math.PI*2),s:rr(0,7)};
+ h.gsx=rr(-.018,.018);h.gsz=rr(-.018,.018);
+ buildHeights(h);
+ // trees
+ for(let tries=0;tries<5000&&h.trees.length<330;tries++){
+  const x=rr(h.x0+4,h.x1-4),z=rr(h.z0+4,h.z1-4);
+  if(pathDist(h,x,z)<h.fw+rr(7,16))continue;
+  if(Math.hypot(x-p2.x,z-p2.z)<h.gr+14||Math.hypot(x,z)<14)continue;
+  if(heightAt(h,x,z)<.6||h.sand.some(s=>Math.hypot(x-s.x,z-s.z)<s.r+3))continue;
+  h.trees.push({x,z,s:rr(.7,1.5),y:heightAt(h,x,z),pine:noise(x/50,z/50,seed+9)>.5});
+ }
+ return h;
+}
+function pathDist(h,x,z){
+ let best=1e9;const p=h.path;
+ for(let i=0;i<60;i+=2){const a=p[i],b=p[i+2],dx=b.x-a.x,dz=b.z-a.z;
+  const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1),ex=x-a.x-dx*t,ez=z-a.z-dz*t,d=ex*ex+ez*ez;if(d<best)best=d}
+ return Math.sqrt(best);
+}
+function rawHeight(h,x,z){
+ const s=h.seed;
+ let y=4+h.amp*(noise(x/70,z/70,s)-.5)*2+2*(noise(x/25,z/25,s+1)-.5);
+ y+=ramp(pathDist(h,x,z),h.fw+12,h.fw+55)*7*noise(x/40,z/40,s+2);
+ return Math.max(y,1);
+}
+function buildHeights(h){
+ const S=2,nx=Math.ceil((h.x1-h.x0)/S)+1,nz=Math.ceil((h.z1-h.z0)/S)+1;
+ h.S=S;h.nx=nx;h.nz=nz;h.x1=h.x0+(nx-1)*S;h.z1=h.z0+(nz-1)*S;
+ const ty=rawHeight(h,0,0),gy=rawHeight(h,h.pin.x,h.pin.z);
+ h.grid=new Float32Array(nx*nz);
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+  const x=h.x0+i*S,z=h.z0+j*S;let y=rawHeight(h,x,z);
+  for(const w of h.water){const d=Math.hypot(x-w.x,z-w.z)+(noise(x/9,z/9,h.seed+3)-.5)*9;const k=1-ramp(d,w.r*.65,w.r*1.25);y+=(-2.5-y)*k}
+  for(const b of h.sand){const d=Math.hypot(x-b.x,z-b.z);y-=(1-ramp(d,b.r*.3,b.r))*.7}
+  let k=1-ramp(Math.hypot(x,z),6,20);y+=(ty-y)*k;
+  const gx=x-h.pin.x,gz=z-h.pin.z;k=1-ramp(Math.hypot(gx,gz),h.gr,h.gr+12);
+  if(k>0){const gs=gy+clamp(gx,-h.gr,h.gr)*h.gsx+clamp(gz,-h.gr,h.gr)*h.gsz;y+=(gs-y)*k}
+  h.grid[j*nx+i]=y;
+ }
+}
+function cell(h,x,z){
+ const fx=clamp((x-h.x0)/h.S,0,h.nx-1.001),fz=clamp((z-h.z0)/h.S,0,h.nz-1.001),i=fx|0,j=fz|0,k=j*h.nx+i,g=h.grid;
+ return{u:fx-i,v:fz-j,a:g[k],b:g[k+1],c:g[k+h.nx],d:g[k+h.nx+1]};
+}
+// matches the mesh triangles exactly
+function heightAt(h,x,z){const q=cell(h,x,z);return q.u+q.v<=1?q.a+(q.b-q.a)*q.u+(q.c-q.a)*q.v:q.d+(q.c-q.d)*(1-q.u)+(q.b-q.d)*(1-q.v)}
+function normalAt(h,x,z){const q=cell(h,x,z),lo=q.u+q.v<=1;const dx=(lo?q.b-q.a:q.d-q.c)/h.S,dz=(lo?q.c-q.a:q.d-q.b)/h.S;return new THREE.Vector3(-dx,1,-dz).normalize()}
+function surfaceAt(h,x,z){
+ if(heightAt(h,x,z)<0)return"water";
+ for(const b of h.sand)if(Math.hypot(x-b.x,z-b.z)<b.r*(.8+.35*noise(x/4,z/4,h.seed+4)))return"sand";
+ const dg=Math.hypot(x-h.pin.x,z-h.pin.z);
+ if(dg<h.gr)return"green";
+ if(Math.abs(x)<5&&Math.abs(z)<5)return"tee";
+ const d=pathDist(h,x,z)+(noise(x/18,z/18,h.seed+5)-.5)*9;
+ if(dg<h.gr+3)return"fair";
+ const startZ=h.par===3?h.len*.75:35;
+ if(d<h.fw&&Math.hypot(x,z)>startZ)return"fair";
+ return"rough";
+}
+
+/* ---------- scene ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x8fc6ee);
+scene.fog=new THREE.Fog(0x8fc6ee,260,750);
+const cam=new THREE.PerspectiveCamera(58,1,.3,1500);
+scene.add(new THREE.HemisphereLight(0xdcefff,0x4d6b35,.75));
+const sun=new THREE.DirectionalLight(0xfff2d6,.65);sun.position.set(80,140,50);scene.add(sun);
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener("resize",resize);resize();
+
+const ball=new THREE.Group();
+const ballMesh=new THREE.Mesh(new THREE.SphereGeometry(R,20,14),new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x666666}));
+ball.add(ballMesh);scene.add(ball);
+
+/* ---------- golfer (right-handed, local -z is the target line) ---------- */
+const golfer=new THREE.Group();scene.add(golfer);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+const skin=mat(0xe0ac82),shirt=mat(0xd9302c),pants=mat(0x26314a),shoe=mat(0xf2f2f2),cap=mat(0xf6f6f6),steel=mat(0xc8ced6),dark=mat(0x22242a);
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), UP=V(0,1,0);
+function limb(parent,a,b,r1,r2,m){
+ const d=b.clone().sub(a),o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),10),m);
+ o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(UP,d.normalize());parent.add(o);return o;
+}
+function orb(parent,p,r,m){const o=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),m);o.position.copy(p);parent.add(o);return o}
+const BX=-1.0; // where the golfer stands, left of the ball
+for(const z of[-.27,.27]){
+ const foot=V(BX+.04,.1,z),knee=V(BX+.08,.52,z*.75),hip=V(BX-.06,.98,z*.45);
+ limb(golfer,foot,knee,.065,.085,pants);limb(golfer,knee,hip,.085,.11,pants);orb(golfer,knee,.085,pants);
+ const sh=new THREE.Mesh(new THREE.BoxGeometry(.3,.1,.13),shoe);sh.position.set(BX+.1,.05,z);golfer.add(sh);
+}
+const HIP=V(BX-.06,.98,0), CHEST=V(BX+.22,1.46,0), spine=CHEST.clone().sub(HIP).normalize();
+const torso=new THREE.Group();torso.position.copy(HIP);golfer.add(torso);
+const local=v=>v.clone().sub(HIP);
+orb(torso,V(0,0,0),.17,pants);
+limb(torso,V(0,0,0),local(CHEST),.15,.22,shirt);
+for(const z of[-.21,.21]){orb(torso,local(CHEST).add(V(0,0,z)),.1,shirt);limb(torso,local(CHEST),local(CHEST).add(V(0,0,z)),.13,.09,shirt)}
+const head=local(CHEST).addScaledVector(spine,.32);
+limb(torso,local(CHEST),head,.065,.06,skin);orb(torso,head,.14,skin);
+const hat=new THREE.Mesh(new THREE.SphereGeometry(.15,14,8,0,Math.PI*2,0,Math.PI/2),cap);hat.position.copy(head).add(V(0,.035,0));torso.add(hat);
+const brim=new THREE.Mesh(new THREE.BoxGeometry(.16,.025,.17),cap);brim.position.copy(head).add(V(.17,.04,0));torso.add(brim);
+// arms and club swing around an axis perpendicular to the swing plane
+const arms=new THREE.Group();arms.position.copy(CHEST);golfer.add(arms);
+const HANDS=V(BX+.5,.9,0).sub(CHEST), HEAD=V(-.02,.05,.14).sub(CHEST);
+for(const z of[-.21,.21]){const s=V(0,0,z),el=s.clone().lerp(HANDS,.5);el.z=z*.6;
+ limb(arms,s,el,.07,.055,shirt);limb(arms,el,HANDS,.052,.04,skin)}
+orb(arms,HANDS,.065,shoe);
+const wrist=new THREE.Group();wrist.position.copy(HANDS);arms.add(wrist);
+const tip=HEAD.clone().sub(HANDS);
+limb(wrist,tip.clone().multiplyScalar(-.1),tip.clone().multiplyScalar(.2),.026,.026,dark);
+limb(wrist,tip.clone().multiplyScalar(.2),tip,.016,.014,steel);
+const clubHead=new THREE.Mesh(new THREE.BoxGeometry(.11,.065,.09),dark);clubHead.position.copy(tip);wrist.add(clubHead);
+const AXIS=HEAD.clone().setZ(0).cross(V(0,0,-1)).normalize();if(AXIS.x<0)AXIS.negate();
+let phi=0,anim=null;
+function pose(){
+ const putt=club===3,a=putt?phi*.22:phi;
+ arms.quaternion.setFromAxisAngle(AXIS,a);
+ wrist.quaternion.setFromAxisAngle(AXIS,putt?0:a*.55);
+ torso.quaternion.setFromAxisAngle(spine,putt?0:-a*.22);
+ clubHead.scale.setScalar(club===0?1.35:1);
+}
+// downswing, strike, then follow through
+function animate(dt){
+ if(charging)phi=-2.3*power;
+ else if(anim){
+  anim.t+=dt;
+  if(!anim.struck){
+   const k=Math.min(anim.t/.2,1);phi=anim.from*(1-k*k);
+   if(k===1){anim.struck=true;anim.t=0;power=anim.p;state="aim";hit()}
+  }else{
+   const k=Math.min(anim.t/.35,1);phi=2.3*Math.max(anim.p,.15)*(1-(1-k)*(1-k));
+   if(k===1)anim=null;
+  }
+ }else if(state==="aim")phi*=Math.exp(-dt*9);
+ pose();
+}
+const ring=new THREE.Mesh(new THREE.RingGeometry(1.2,1.7,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffd93d,transparent:true,opacity:.9,depthTest:false}));
+ring.renderOrder=5;scene.add(ring);
+const dots=[];for(let i=0;i<24;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75}));scene.add(d);dots.push(d)}
+let world=null,flag=null,mapImg=null;
+
+function paint(h){
+ const w=h.x1-h.x0,d=h.z1-h.z0,ppm=Math.min(2,2048/Math.max(w,d));
+ const c=document.createElement("canvas");c.width=Math.round(w*ppm);c.height=Math.round(d*ppm);
+ const g=c.getContext("2d"),img=g.createImageData(c.width,c.height),px=img.data;
+ const col={green:[112,205,92],fair:[82,170,66],tee:[104,188,80],rough:[52,122,48],sand:[229,209,148],water:[120,112,78]};
+ for(let j=0,k=0;j<c.height;j++)for(let i=0;i<c.width;i++,k+=4){
+  const x=h.x0+i/ppm,z=h.z0+j/ppm,s=surfaceAt(h,x,z),rgb=col[s];
+  let m=(hash(i,j,7)-.5)*(s==="green"?7:16)+(noise(x/12,z/12,h.seed+6)-.5)*14;
+  if(s==="fair")m+=Math.floor(z/8)&1?7:-5;
+  if(s==="green")m+=(Math.floor(x/3)+Math.floor(z/3))&1?4:-4;
+  px[k]=rgb[0]+m;px[k+1]=rgb[1]+m;px[k+2]=rgb[2]+m;px[k+3]=255;
+ }
+ g.putImageData(img,0,0);return c;
+}
+function buildWorld(h){
+ if(world){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}})}
+ world=new THREE.Group();scene.add(world);
+ const {nx,nz,S}=h,pos=new Float32Array(nx*nz*3),uv=new Float32Array(nx*nz*2),idx=[];
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const k=j*nx+i;pos.set([h.x0+i*S,h.grid[k],h.z0+j*S],k*3);uv.set([i/(nx-1),1-j/(nz-1)],k*2);
+  if(i<nx-1&&j<nz-1)idx.push(k,k+nx,k+1, k+1,k+nx,k+nx+1)}
+ const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(pos,3));geo.setAttribute("uv",new THREE.BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+ mapImg=paint(h);
+ const tex=new THREE.CanvasTexture(mapImg);tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ world.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map:tex})));
+ const water=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000).rotateX(-Math.PI/2),new THREE.MeshPhongMaterial({color:0x2a7fc4,transparent:true,opacity:.85,shininess:90}));
+ water.position.set((h.x0+h.x1)/2,0,(h.z0+h.z1)/2);
+ // only inside the course; surrounding land hides the rest
+ water.geometry.dispose();water.geometry=new THREE.PlaneGeometry(h.x1-h.x0,h.z1-h.z0).rotateX(-Math.PI/2);world.add(water);
+ const land=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000).rotateX(-Math.PI/2),new THREE.MeshLambertMaterial({color:0x2f6b30}));
+ land.position.set(water.position.x,-4,water.position.z);world.add(land);
+ // trees
+ const m=new THREE.Object3D();
+ const inst=(g,color,list,y,)=>{if(!list.length)return;const im=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({color}),list.length);
+  list.forEach((t,i)=>{m.position.set(t.x,t.y+y*t.s,t.z);m.scale.setScalar(t.s);m.updateMatrix();im.setMatrixAt(i,m.matrix)});im.frustumCulled=false;world.add(im)};
+ inst(new THREE.CylinderGeometry(.35,.55,3,6),0x6b4a2b,h.trees,1.5);
+ inst(new THREE.ConeGeometry(2.6,7,8),0x1f5e34,h.trees.filter(t=>t.pine),6);
+ inst(new THREE.IcosahedronGeometry(2.9,0),0x3f8a35,h.trees.filter(t=>!t.pine),5);
+ // cup and flag
+ const py=heightAt(h,h.pin.x,h.pin.z);
+ flag=new THREE.Group();flag.position.set(h.pin.x,py,h.pin.z);world.add(flag);
+ const cup=new THREE.Mesh(new THREE.CircleGeometry(CUPR,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x08100a,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));
+ cup.position.y=.04;flag.add(cup);
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,5.5,8),new THREE.MeshLambertMaterial({color:0xf4f4f4}));pole.position.y=2.75;flag.add(pole);
+ const cloth=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.3),new THREE.MeshBasicMaterial({color:0xe83333,side:THREE.DoubleSide}));cloth.position.set(1.1,4.8,0);
+ const cw=new THREE.Group();cw.add(cloth);flag.add(cw);flag.userData={pole,cw};
+ for(const s of[-2.6,2.2]){const t=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),new THREE.MeshLambertMaterial({color:0xd9302c}));t.position.set(s,heightAt(h,s,0)+.1,0);world.add(t)}
+}
+
+/* ---------- game state ---------- */
+let seed,hole=0,scores=[],pars=[],strokes=0,club=0,aim=0,power=0,charging=false,dir=1,state="aim",last=new THREE.Vector3(),overhead=false,zoom=1,still=0,age=0;
+const vel=new THREE.Vector3(),camPos=new THREE.Vector3(),camLook=new THREE.Vector3();
+
+function newCourse(s){
+ seed=s??(Math.random()*1e6|0);hole=0;scores=[];pars=[];
+ const r=rng(seed);newCourse.seeds=[];for(let i=0;i<9;i++)newCourse.seeds.push(r()*1e9|0);
+ loadHole();
+}
+function loadHole(){
+ H=makeHole(newCourse.seeds[hole]);pars[hole]=H.par;buildWorld(H);
+ strokes=0;vel.set(0,0,0);ball.visible=true;anim=null;$("tick").style.display="none";
+ ball.position.set(0,heightAt(H,0,0)+R,0);
+ setup(true);
+ toast("Hole "+(hole+1)+" · Par "+H.par);
+}
+const lie=()=>surfaceAt(H,ball.position.x,ball.position.z);
+const toPin=()=>Math.hypot(H.pin.x-ball.position.x,H.pin.z-ball.position.z);
+const lieFactor=()=>{const s=lie();return s==="sand"?(club===2?.8:.4):s==="rough"?(club===3?1:.82):1};
+function launch(p){
+ const c=CLUBS[club],v=c.v*Math.sqrt(p*lieFactor()),a=c.a*Math.PI/180;
+ return new THREE.Vector3(Math.sin(aim)*v*Math.cos(a),v*Math.sin(a),-Math.cos(aim)*v*Math.cos(a));
+}
+// flat-ground estimate, no wind
+function estimate(p){
+ const c=CLUBS[club];
+ if(club===3)return Math.pow(c.v,2)*p*lieFactor()/(2*SURF.green.f);
+ const v=launch(p),dt=.02;let x=0,y=0,vx=Math.hypot(v.x,v.z),vy=v.y;
+ do{vy-=G*dt;vx*=1-.06*dt;vy*=1-.06*dt;x+=vx*dt;y+=vy*dt}while(y>0);
+ return x;
+}
+function setup(auto){
+ state="aim";power=0;charging=false;anim=null;phi=0;last.copy(ball.position);
+ const d=toPin(),s=lie();
+ if(auto){
+  if(s==="green")club=3;
+  else{club=2;if(d>estimate(1)){club=1;if(d>estimate(1)&&s!=="sand"&&s!=="rough")club=0;}}
+  // aim along the fairway when the pin is out of reach
+  let tx=H.pin.x,tz=H.pin.z;const reach=estimate(1)*1.05;
+  if(d>reach){
+   let near=0,bd=1e9;H.path.forEach((p,i)=>{const q=Math.hypot(p.x-ball.position.x,p.z-ball.position.z);if(q<bd){bd=q;near=i}});
+   for(let i=near;i<H.path.length;i++){tx=H.path[i].x;tz=H.path[i].z;if(Math.hypot(tx-ball.position.x,tz-ball.position.z)>reach)break}
+  }
+  aim=Math.atan2(tx-ball.position.x,-(tz-ball.position.z));
+ }
+ hud();
+}
+function hit(){
+ if(state!=="aim")return;
+ const p=Math.max(power,.04);
+ last.copy(ball.position);vel.copy(launch(p));
+ strokes++;state="moving";still=0;age=0;$("tick").style.display="block";$("tick").style.left=p*100+"%";hud();
+}
+function penalty(text){
+ strokes++;toast(text+" +1");ball.position.copy(last);vel.set(0,0,0);setup(true);
+}
+function sink(){
+ state="done";vel.set(0,0,0);ball.visible=false;scores[hole]=strokes;
+ const d=strokes-H.par;
+ toast(strokes===1?"HOLE IN ONE!":({"-3":"Albatross!","-2":"Eagle!","-1":"Birdie!","0":"Par","1":"Bogey","2":"Double bogey"}[d]||"+"+d));
+ hud();setTimeout(showCard,1600);
+}
+function step(dt){
+ const p=ball.position;age+=dt;
+ const floor=heightAt(H,p.x,p.z)+R;
+ if(p.y>floor+.04){
+  vel.y-=G*dt;vel.multiplyScalar(1-.06*dt);
+  vel.x+=Math.sin(H.wind.a)*H.wind.s*.14*dt;vel.z-=Math.cos(H.wind.a)*H.wind.s*.14*dt;
+ }
+ p.addScaledVector(vel,dt);
+ // trees
+ for(const t of H.trees){
+  const dx=p.x-t.x,dz=p.z-t.z;if(Math.abs(dx)>5||Math.abs(dz)>5)continue;
+  const up=p.y-t.y,d=Math.hypot(dx,dz),rad=up<3*t.s?.55*t.s:up<9*t.s?2.2*t.s*(t.pine?clamp(1-(up/t.s-3)/7,0,1):1):0;
+  if(d<rad+R&&d>0){
+   const nx=dx/d,nz=dz/d,vn=vel.x*nx+vel.z*nz;
+   if(vn<0){vel.x-=1.4*vn*nx;vel.z-=1.4*vn*nz;vel.multiplyScalar(up<3*t.s?.55:.3)}
+   p.x=t.x+nx*(rad+R);p.z=t.z+nz*(rad+R);
+  }
+ }
+ if(p.x<H.x0+1||p.x>H.x1-1||p.z<H.z0+1||p.z>H.z1-1)return penalty("Out of bounds");
+ const h=heightAt(H,p.x,p.z);
+ if(h<0&&p.y<R*.5)return penalty("Splash!");
+ const pd=Math.hypot(p.x-H.pin.x,p.z-H.pin.z);
+ if(p.y<=h+R+.04){
+  if(pd<CUP&&vel.length()<7)return sink();
+  const s=SURF[surfaceAt(H,p.x,p.z)],n=normalAt(H,p.x,p.z),vn=vel.dot(n);
+  if(p.y<h+R)p.y=h+R;
+  if(vn<-2){
+   vel.addScaledVector(n,-vn);vel.multiplyScalar(s.k);vel.addScaledVector(n,-vn*s.b);
+  }else{
+   vel.addScaledVector(n,-vn);
+   const g=new THREE.Vector3(0,-G,0);g.addScaledVector(n,-g.dot(n));
+   vel.addScaledVector(g,dt);
+   const sp=vel.length();
+   if(sp>0)vel.multiplyScalar(Math.max(0,sp-s.f*dt)/sp);
+   still=vel.length()<.25?still+dt:0;
+   if(still>.3||age>25){
+    if(h<0)return penalty("Splash!");
+    vel.set(0,0,0);setup(true);
+   }
+  }
+ }
+}
+
+/* ---------- UI ---------- */
+let toastT;
+function toast(t){const m=$("msg");m.textContent=t;m.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>m.style.opacity=0,1700)}
+const yd=m=>Math.round(m*1.09361);
+const total=()=>scores.reduce((a,s,i)=>a+s-pars[i],0);
+const rel=n=>n===0?"E":n>0?"+"+n:""+n;
+function hud(){
+ const w=H.wind,s=lie();
+ $("info").innerHTML=`<b>Hole ${hole+1}/9 · Par ${H.par}</b><br>${H.yards} yd · Stroke ${strokes+(state==="aim"?1:0)}<br>`+
+  `To pin: <strong>${toPin()<20?Math.round(toPin()*3.281)+" ft":yd(toPin())+" yd"}</strong><br>Lie: ${SURF[s].name}<br>`+
+  `Wind: ${Math.round(w.s*2.237)} mph <span id="arrow" style="display:inline-block">↑</span><br>Score: ${rel(total())}`;
+ [...$("clubs").children].forEach((b,i)=>{b.classList.toggle("on",i===club);const k=club;club=i;const e=estimate(1);club=k;b.textContent=CLUBS[i].name+" "+(i===3?Math.round(e*3.281)+"ft":yd(e))});
+}
+CLUBS.forEach((c,i)=>{const b=document.createElement("button");b.onclick=()=>{if(state==="aim"){club=i;hud()}};$("clubs").appendChild(b)});
+function showCard(){
+ const done=scores.length===9&&state==="done"&&hole===8;
+ let best=null;
+ try{best=localStorage.getItem("golfBest");if(done&&(best===null||total()<+best)){best=total();localStorage.setItem("golfBest",best)}}catch(e){}
+ const cells=f=>Array.from({length:9},(_,i)=>`<td>${f(i)}</td>`).join("");
+ const box=$("card").firstElementChild;
+ box.innerHTML=`<h2>${done?"Round complete: "+rel(total()):"Scorecard"}</h2><p>Course #${seed}${best!==null?" · Best round "+rel(+best):""}</p>
+ <div style="overflow-x:auto"><table><tr><th>Hole</th>${cells(i=>i+1)}</tr><tr><th>Par</th>${cells(i=>pars[i]??"–")}</tr><tr><th>You</th>${cells(i=>scores[i]??"–")}</tr></table></div>
+ <div class="row">${state==="done"&&hole<8?'<button id="next" class="on">Next hole</button>':state!=="done"?'<button id="close" class="on">Back to game</button>':""}<button id="new">New random course</button></div>`;
+ $("card").style.display="flex";
+ const hide=()=>$("card").style.display="none";
+ const n=$("next"),c=$("close");
+ if(n)n.onclick=()=>{hide();hole++;loadHole()};
+ if(c)c.onclick=hide;
+ $("new").onclick=()=>{hide();newCourse()};
+}
+$("scoreBtn").onclick=showCard;
+const toggleView=()=>{overhead=!overhead;$("view").classList.toggle("on",overhead)};
+$("view").onclick=toggleView;
+
+const startCharge=()=>{if(state==="aim"&&$("card").style.display!=="flex"&&!charging){charging=true;power=0;dir=1;$("tick").style.display="none"}};
+const release=()=>{if(charging){charging=false;anim={t:0,p:Math.max(power,.04),from:phi,struck:false};state="swing"}};
+$("swing").addEventListener("pointerdown",e=>{e.preventDefault();$("swing").setPointerCapture(e.pointerId);startCharge()});
+$("swing").addEventListener("pointerup",release);
+$("swing").addEventListener("pointercancel",()=>{charging=false;power=0});
+const keys={};
+addEventListener("keydown",e=>{
+ if(e.code==="Space"){e.preventDefault();if(!e.repeat)startCharge()}
+ else if(e.code==="Escape"){charging=false;power=0}
+ else if(/^Digit[1-4]$/.test(e.code)&&state==="aim"){club=+e.code[5]-1;hud()}
+ else if(e.code==="KeyV")toggleView();
+ keys[e.code]=true;
+});
+addEventListener("keyup",e=>{keys[e.code]=false;if(e.code==="Space"){e.preventDefault();release()}});
+let drag=null;
+$("c").addEventListener("pointerdown",e=>{drag=e.clientX;$("c").setPointerCapture(e.pointerId)});
+$("c").addEventListener("pointermove",e=>{if(drag!==null){if(state==="aim")aim+=(e.clientX-drag)*.004;drag=e.clientX}});
+$("c").addEventListener("pointerup",()=>drag=null);
+$("c").addEventListener("pointercancel",()=>drag=null);
+$("c").addEventListener("wheel",e=>{e.preventDefault();zoom=clamp(zoom*(1+Math.sign(e.deltaY)*.12),.5,2.5)},{passive:false});
+
+function drawMap(){
+ const c=$("mm"),maxH=Math.min(230,innerHeight*.3),maxW=Math.min(170,innerWidth*.34);
+ const k=Math.min(maxW/(H.x1-H.x0),maxH/(H.z1-H.z0)),w=Math.round((H.x1-H.x0)*k),h=Math.round((H.z1-H.z0)*k);
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+ const g=c.getContext("2d");g.drawImage(mapImg,0,0,w,h);
+ g.fillStyle="#2a7fc4";for(const q of H.water){g.beginPath();g.arc((q.x-H.x0)*k,(q.z-H.z0)*k,q.r*.85*k,0,7);g.fill()}
+ const dot=(x,z,col,r)=>{g.fillStyle=col;g.beginPath();g.arc((x-H.x0)*k,(z-H.z0)*k,r,0,7);g.fill()};
+ dot(H.pin.x,H.pin.z,"#e83333",3.5);
+ if(state==="aim"){g.strokeStyle="#ffd93d";g.beginPath();const e=estimate(charging?power:1);g.moveTo((ball.position.x-H.x0)*k,(ball.position.z-H.z0)*k);g.lineTo((ball.position.x+Math.sin(aim)*e-H.x0)*k,(ball.position.z-Math.cos(aim)*e-H.z0)*k);g.stroke()}
+ dot(ball.position.x,ball.position.z,"#fff",3);
+}
+
+let prev=performance.now(),acc=0,frame=0;
+function loop(now){
+ requestAnimationFrame(loop);
+ const dt=Math.min((now-prev)/1000,.05);prev=now;frame++;
+ if(state==="aim"){
+  const t=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);aim+=t*dt*(keys.ShiftLeft?.15:.8);
+ }
+ if(charging){power+=dir*dt*.75;if(power>=1){power=1;dir=-1}if(power<=0){power=0;dir=1}}
+ $("fill").style.width=power*100+"%";
+ if(state==="moving"){acc+=dt;while(acc>1/240&&state==="moving"){step(1/240);acc-=1/240}}else acc=0;
+ const b=ball.position,fx=Math.sin(aim),fz=-Math.cos(aim),putt=club===3;
+ animate(dt);
+ if(state==="aim"||state==="swing"){golfer.position.set(b.x,b.y-R,b.z);golfer.rotation.y=-aim}
+ // aim guide
+ const aiming=state==="aim",e=aiming?estimate(charging?power:1):0;
+ dots.forEach((d,i)=>{d.visible=aiming;if(!aiming)return;const q=e*(i+1)/25,x=b.x+fx*q,z=b.z+fz*q;d.position.set(x,Math.max(heightAt(H,x,z),0)+.15,z);d.scale.setScalar(putt?.6:1+q/60)});
+ ring.visible=aiming;
+ if(aiming){const x=b.x+fx*e,z=b.z+fz*e;ring.position.set(x,Math.max(heightAt(H,x,z),0)+.2,z);ring.scale.setScalar(putt?.45:1.4)}
+ // camera
+ let want,look;
+ if(overhead){
+  const d=clamp(toPin()*1.1,35,330)*zoom;
+  const mx=(b.x+H.pin.x)/2,mz=(b.z+H.pin.z)/2;
+  want=new THREE.Vector3(mx-fx*d*.3,d*1.15,mz-fz*d*.3);look=new THREE.Vector3(mx,0,mz);
+ }else{
+  const back=(putt?5:6.5)*zoom,up=(putt?2.8:2.7)*zoom;
+  want=new THREE.Vector3(b.x-fx*back,b.y+up,b.z-fz*back);
+  want.y=Math.max(want.y,heightAt(H,want.x,want.z)+2);
+  look=new THREE.Vector3(b.x+fx*(putt?6:18),b.y+(putt?-.5:-2.4),b.z+fz*(putt?6:18));
+ }
+ const k=frame<3?1:1-Math.exp(-dt*5);camPos.lerp(want,k);camLook.lerp(look,k);
+ cam.position.copy(camPos);cam.lookAt(camLook);
+ // keep the ball findable when the camera is far away
+ const bs=Math.max(1,cam.position.distanceTo(b)/11);ballMesh.scale.setScalar(bs);ballMesh.position.y=(bs-1)*R;
+ // flag: hide pole when putting up close
+ flag.userData.pole.visible=flag.userData.cw.visible=!(toPin()<4&&state==="aim");
+ flag.userData.cw.rotation.y=Math.PI/2-H.wind.a+Math.sin(now/180)*.12;
+ const ar=$("arrow");if(ar)ar.style.transform=`rotate(${H.wind.a-aim}rad)`;
+ if(frame%3===0)drawMap();
+ renderer.render(scene,cam);
+}
+newCourse();
+requestAnimationFrame(loop);
+window.__golf={get state(){return state},get strokes(){return strokes},get H(){return H},ball,newCourse,
+ shot(p){power=p;hit()},swingTo(p){charging=true;power=p},let(){release()},frame(d){animate(d)},run(){let n=0;while(state==="moving"&&n++<9000)step(1/240)},setup};
+</script>
+</body>
+</html>
