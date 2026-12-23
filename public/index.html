@@ -28,10 +28,27 @@ table{border-collapse:collapse;margin:14px auto}
 td,th{border:1px solid #ffffff33;padding:5px 8px;min-width:28px}
 #help{font-size:12px;text-shadow:0 1px 3px #000;text-align:center}
 @media(max-width:600px){#help{display:none}button{padding:8px 9px;font-size:13px}#info{font-size:12px}#info b{font-size:15px}}
+#splash{position:fixed;inset:0;z-index:10;display:none;overflow:auto;padding:20px;text-align:center;background:linear-gradient(#0c1e1466,#0c1e14d9);text-shadow:0 2px 8px #000a}
+#splash>div{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#splash h1{font-size:clamp(44px,11vw,92px);line-height:.95;font-weight:900;letter-spacing:-.02em}
+#splash h1 span{display:block;font-size:.36em;letter-spacing:.35em;color:#ffd93d;margin-top:10px}
+#splash p{max-width:420px;line-height:1.55}
+#splash ul{list-style:none;font-size:13px;line-height:1.8;background:#0c1e14b8;border-radius:12px;padding:10px 18px}
+#play{background:#e8531f;font-size:22px;padding:15px 62px}
+body.splash #splash{display:block}
+body.splash #info,body.splash #map,body.splash #bar,body.splash #msg{visibility:hidden}
 </style>
 </head>
-<body>
+<body class="splash">
 <canvas id="c"></canvas>
+<div id="splash"><div>
+  <h1>Random Links<span>3D GOLF</span></h1>
+  <p>Nine holes, a new course every round, against Rusty, Sam and Avery.</p>
+  <ul><li>Drag or ← → to aim</li><li>Hold SWING or Space, release to hit</li><li>Keys 1–4 change club · V for overhead</li></ul>
+  <button id="play">PLAY</button>
+  <button id="reroll">Different course</button>
+  <p id="splashinfo"></p>
+</div></div>
 <div class="p" id="info"></div>
 <div class="p" id="map"><canvas id="mm"></canvas></div>
 <div id="msg"></div>
@@ -570,13 +587,22 @@ $("scoreBtn").onclick=showCard;
 const toggleView=()=>{overhead=!overhead;$("view").classList.toggle("on",overhead)};
 $("view").onclick=toggleView;
 
-const startCharge=()=>{if(state==="aim"&&$("card").style.display!=="flex"&&!charging){charging=true;power=0;dir=1;$("tick").style.display="none"}};
+const onSplash=()=>document.body.classList.contains("splash");
+function splashInfo(){
+ let best=null;try{best=localStorage.getItem("golfBest")}catch(e){}
+ $("splashinfo").textContent="Course #"+seed+(best!==null?" · Your best round: "+rel(+best):"");
+}
+function play(){document.body.classList.remove("splash");$("play").blur();toast("Hole "+(hole+1)+" · Par "+H.par)}
+$("play").onclick=play;
+$("reroll").onclick=()=>{newCourse();splashInfo()};
+const startCharge=()=>{if(!onSplash()&&state==="aim"&&$("card").style.display!=="flex"&&!charging){charging=true;power=0;dir=1;$("tick").style.display="none"}};
 const release=()=>{if(charging){charging=false;anim={t:0,p:Math.max(power,.04),from:phi,struck:false};state="swing"}};
 $("swing").addEventListener("pointerdown",e=>{e.preventDefault();$("swing").setPointerCapture(e.pointerId);startCharge()});
 $("swing").addEventListener("pointerup",release);
 $("swing").addEventListener("pointercancel",()=>{charging=false;power=0});
 const keys={};
 addEventListener("keydown",e=>{
+ if(onSplash()){if(e.code==="Space"||e.code==="Enter"){if(e.target.id!=="reroll"){e.preventDefault();if(!e.repeat)play()}}return}
  if(e.code==="Space"){e.preventDefault();if(!e.repeat)startCharge()}
  else if(e.code==="Escape"){charging=false;power=0}
  else if(/^Digit[1-4]$/.test(e.code)&&state==="aim"){club=+e.code[5]-1;hud()}
@@ -634,6 +660,11 @@ function loop(now){
   want.y=Math.max(want.y,heightAt(H,want.x,want.z)+2);
   look=new THREE.Vector3(b.x+fx*(putt?6:18),b.y+(putt?-.5:-2.4),b.z+fz*(putt?6:18));
  }
+ if(onSplash()){
+  // slow circle around the middle of the first hole
+  const m=H.path[30],t=now/14000,d=Math.max(90,H.len*.45);
+  want=new THREE.Vector3(m.x+Math.sin(t)*d,d*.55,m.z+Math.cos(t)*d);look=new THREE.Vector3(m.x,0,m.z);
+ }
  const k=frame<3?1:1-Math.exp(-dt*5);camPos.lerp(want,k);camLook.lerp(look,k);
  cam.position.copy(camPos);cam.lookAt(camLook);
  // keep the ball findable when the camera is far away
@@ -647,6 +678,7 @@ function loop(now){
  renderer.render(scene,cam);
 }
 newCourse();
+splashInfo();
 requestAnimationFrame(loop);
 window.__golf={get state(){return state},get strokes(){return strokes},get H(){return H},ball,newCourse,
  shot(p){power=p;hit()},RIVALS,takeShot,plan,resetRivals,flat,estimate,CLUBS,get club(){return club},get aim(){return aim},set aim(v){aim=v},swingTo(p){charging=true;power=p},let(){release()},frame(d){animate(d)},run(){let n=0;while(state==="moving"&&n++<9000)step(1/240)},setup};

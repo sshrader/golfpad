@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const launcher = require('./launcher/server'); // an http.Server we hand requests to; it never listens itself
 
 const GAME = path.join(__dirname, 'public', 'index.html');
+const ICON = path.join(__dirname, 'public', 'apple-touch-icon.png');
 const SESSION_MS = 12 * 3600 * 1000;
 const COOKIE = 'gp_admin';
 const token = () => String(process.env.ADMIN_TOKEN || '').trim();
@@ -64,6 +65,8 @@ const server = http.createServer((req, res) => {
 
     if (read && (p === '/' || p === '/index.html')) return page(res, 200, fs.readFileSync(GAME), { 'Cache-Control': 'no-cache' });
     if (p === '/api/health') return forward();
+    // Public: the platform account made on /admin/manage links to this icon.
+    if (read && p === '/apple-touch-icon.png') { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' }); return res.end(fs.readFileSync(ICON)); }
     // Public on purpose: wallets and launchpads read each coin's image and details from these.
     if (read && /^\/(metadata\/[a-f0-9]{16}\.json|images\/[a-f0-9]{16}\.png)$/.test(p)) return forward();
 
