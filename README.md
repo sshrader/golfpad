@@ -28,6 +28,8 @@ Deploy as a normal service (it needs the Node server, so not a static Website).
 | `PLATFORM_WALLET` | receives the platform share of pump.fun creator fees; defaults to `C8BdBLW1GdnCR86nSpcfRMbshvHqwKq9qSTTdSn71AeV` |
 | `PUMP_PLATFORM_BPS` | that share in basis points, default 100 |
 | `FOUNDER_WALLET`, `TOKEN_CA`, `BLOCKED_WORDS` | optional |
+| `PINATA_JWT` | optional: stores each new coin's image and JSON on IPFS through Pinata (the key needs file write access) |
+| `PINATA_GATEWAY` | optional: your `name.mypinata.cloud` address, used in those links |
 | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, or `OPENAI_API_KEY` | optional AI ideas |
 
 `/metadata/` and `/images/` are public on purpose: wallets and launchpads read coin details from them.

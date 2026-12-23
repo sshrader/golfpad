@@ -8,6 +8,7 @@ const art = require('./og');
 const chain = require('./chain');
 const ai = require('./ai');
 const { coinNotes } = require('./notes');
+const pinata = require('./pinata');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || (fs.existsSync('/data') ? '/data' : path.join(__dirname, 'data'));
@@ -330,12 +331,18 @@ async function createMetadata(req, res) {
   const id = crypto.randomBytes(8).toString('hex');
   const base = baseUrl(req);
   fs.writeFileSync(path.join(IMG_DIR, id + '.png'), logo);
-  const imageUrl = base + '/images/' + id + '.png';
+  // With Pinata, the links written into the coin point at IPFS. A failed upload stops here: the link can't be changed after launch.
+  let imageUrl = base + '/images/' + id + '.png', uri = base + '/metadata/' + id + '.json';
+  try { if (pinata.enabled()) imageUrl = await pinata.upload(id + '.png', logo, 'image/png'); }
+  catch (e) { if (!e.expose) throw e; return send(res, 502, { error: e.message }); }
   const doc = { name, symbol, description, image: imageUrl, external_url: base };
   if (twitter) doc.twitter = twitter;
   if (website) doc.website = website;
-  fs.writeFileSync(path.join(META_DIR, id + '.json'), JSON.stringify(doc, null, 2));
-  a.hold.pending[id] = { name, symbol, uri: base + '/metadata/' + id + '.json', img: '/images/' + id + '.png' };
+  const json = JSON.stringify(doc, null, 2);
+  fs.writeFileSync(path.join(META_DIR, id + '.json'), json); // a local copy for the coin page
+  try { if (pinata.enabled()) uri = await pinata.upload(id + '.json', json, 'application/json'); }
+  catch (e) { if (!e.expose) throw e; return send(res, 502, { error: e.message }); }
+  a.hold.pending[id] = { name, symbol, uri, img: '/images/' + id + '.png' };
   a.hold.until = Date.now() + HOLD_TTL; // starting the launch refreshes the hold
   saveBook(a.c, a.d);
   send(res, 201, { id, uri: a.hold.pending[id].uri, image: imageUrl });
@@ -432,7 +439,7 @@ async function launched(req, res) {
   if (Object.values(d.launched).some((l) => l.mint === mint)) return send(res, 409, { error: 'That coin is already listed.' });
   const hold = d.holds[a.slot];
   if (!hold || !hold.pending || !hold.pending[id]) return send(res, 409, { error: 'That coin was already handled.' });
-  d.launched[nextId(d)] = { venue: vr.venue, shareBps, mint, signature: sig, wallet: a.hold.wallet, name: p.name, symbol: p.symbol, uri: p.uri, img: p.img, at: Date.now(), founder: !!a.c.founderWallet && a.hold.wallet === a.c.founderWallet };
+  d.launched[nextId(d)] = { venue: vr.venue, shareBps, mint, signature: sig, wallet: a.hold.wallet, metaId: id, name: p.name, symbol: p.symbol, uri: p.uri, img: p.img, at: Date.now(), founder: !!a.c.founderWallet && a.hold.wallet === a.c.founderWallet };
   delete hold.pending[id];
   if (!Object.keys(hold.pending).length) delete d.holds[a.slot];
   saveBook(a.c, d);
@@ -462,7 +469,8 @@ async function coinInfo(res, mint) {
   }
   let meta = {};
   const mm = /\/metadata\/([a-f0-9]{16})\.json$/.exec(f.rec.uri || '');
-  if (mm) { try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, mm[1] + '.json'), 'utf8')); } catch (e) { /* no metadata file */ } }
+  const metaId = /^[a-f0-9]{16}$/.test(f.rec.metaId || '') ? f.rec.metaId : mm && mm[1];
+  if (metaId) { try { meta = JSON.parse(fs.readFileSync(path.join(META_DIR, metaId + '.json'), 'utf8')); } catch (e) { /* no metadata file */ } }
   send(res, 200, {
     cluster: c.cluster, mint, venue: venueOf(f.rec), shareBps: f.rec.shareBps || 0, founder: !!f.rec.founder, name: f.rec.name, symbol: f.rec.symbol, dev: f.rec.wallet, image: f.rec.img || '',
     launchedAt: f.rec.at, signature: f.rec.signature,
